@@ -70,27 +70,27 @@ export const DoctorScheduleWizardModal: React.FC<Props> = ({ open, initialFee = 
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-      <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-100 space-y-4">
+    <div className="fixed inset-0 bg-slate-900/60 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+      <form onSubmit={handleSubmit} className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-100 dark:border-slate-800 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <span className="inline-block px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold mb-1">
+            <span className="inline-block px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-bold mb-1">
               First-Login Schedule Setup
             </span>
-            <h3 className="font-bold text-lg text-slate-900 flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-blue-600" /> Configure Your Clinical Schedule
+            <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-blue-600 dark:text-blue-400" /> Configure Your Clinical Schedule
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               Set your working days, hours, breaks, and slot duration to appear in Find Doctors.
             </p>
           </div>
-          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-700 mb-1.5">Working Days</label>
+          <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Working Days</label>
           <div className="flex flex-wrap gap-2">
             {DAY_CHOICES.map((d) => {
               const active = days.includes(d.value);
@@ -100,7 +100,7 @@ export const DoctorScheduleWizardModal: React.FC<Props> = ({ open, initialFee = 
                   type="button"
                   onClick={() => toggleDay(d.value)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-                    active ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-600 border-slate-200'
+                    active ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                   }`}
                 >
                   {d.label}
@@ -112,32 +112,32 @@ export const DoctorScheduleWizardModal: React.FC<Props> = ({ open, initialFee = 
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Shift Start</label>
-            <input required type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full px-3 py-2 bg-slate-100 rounded-xl text-sm" />
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Shift Start</label>
+            <input required type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-sm" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Shift End</label>
-            <input required type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-full px-3 py-2 bg-slate-100 rounded-xl text-sm" />
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Shift End</label>
+            <input required type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-sm" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Slot Length</label>
-            <select value={slotMinutes} onChange={(e) => setSlotMinutes(Number(e.target.value))} className="w-full px-3 py-2 bg-slate-100 rounded-xl text-sm">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Slot Length</label>
+            <select value={slotMinutes} onChange={(e) => setSlotMinutes(Number(e.target.value))} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-sm">
               {[15, 20, 30, 45, 60].map((m) => (
                 <option key={m} value={m}>{m} minutes</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Consultation Fee ($)</label>
-            <input required type="number" min={10} value={fee} onChange={(e) => setFee(e.target.value)} className="w-full px-3 py-2 bg-slate-100 rounded-xl text-sm" />
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Consultation Fee ($)</label>
+            <input required type="number" min={10} value={fee} onChange={(e) => setFee(e.target.value)} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-sm" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Break Start (Optional)</label>
-            <input type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} className="w-full px-3 py-2 bg-slate-100 rounded-xl text-sm" />
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Break Start (Optional)</label>
+            <input type="time" value={breakStart} onChange={(e) => setBreakStart(e.target.value)} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-sm" />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Break End (Optional)</label>
-            <input type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} className="w-full px-3 py-2 bg-slate-100 rounded-xl text-sm" />
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Break End (Optional)</label>
+            <input type="time" value={breakEnd} onChange={(e) => setBreakEnd(e.target.value)} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-sm" />
           </div>
         </div>
 

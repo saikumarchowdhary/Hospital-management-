@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ResponsiveContainer,
   LineChart,
@@ -10,7 +10,9 @@ import {
   Legend,
   ReferenceLine,
 } from 'recharts';
-import { Activity, Plus } from 'lucide-react';
+import { Activity, Download, Plus } from 'lucide-react';
+import { useTheme } from '../lib/theme';
+import { downloadChartAsPng } from '../lib/chartExport';
 
 export interface VitalRecord {
   id: number;
@@ -58,6 +60,8 @@ export const VitalsTrendChart: React.FC<Props> = ({
   onRequestRecordVitals,
 }) => {
   const [metricGroup, setMetricGroup] = useState<MetricGroup>('cardio');
+  const { isDark } = useTheme();
+  const chartContainerRef = useRef<HTMLDivElement>(null);
 
   const chartData = useMemo(() => {
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
@@ -104,26 +108,38 @@ export const VitalsTrendChart: React.FC<Props> = ({
     };
   }, [chartData]);
 
+  const handleDownloadPng = () => {
+    downloadChartAsPng(chartContainerRef.current, {
+      filename: `vitals-trend-${patientName || 'patient'}`,
+      title: `30-Day Vitals & Recovery Trend${patientName ? ` · ${patientName}` : ''}`,
+      isDark,
+    });
+  };
+
+  const gridStroke = isDark ? '#334155' : '#E2E8F0';
+  const tickColor = isDark ? '#94A3B8' : '#64748B';
+  const axisStroke = isDark ? '#475569' : '#CBD5E1';
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+    <div className="print-avoid-break bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl shrink-0">
+          <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-xl shrink-0">
             <Activity className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 text-base">
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">
               30-Day Vitals &amp; Recovery Trend{patientName ? ` · ${patientName}` : ''}
             </h3>
             {summary ? (
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
                 <span>{summary.count} readings (30d)</span>
                 <span aria-hidden="true">·</span>
                 <span>Latest BP {summary.latest.blood_pressure} mmHg</span>
                 {summary.sysDelta !== null && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className={summary.sysDelta <= 0 ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                    <span className={summary.sysDelta <= 0 ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-amber-700 dark:text-amber-400 font-semibold'}>
                       Systolic {summary.sysDelta > 0 ? `+${summary.sysDelta}` : summary.sysDelta} mmHg vs 30d start
                     </span>
                   </>
@@ -134,15 +150,15 @@ export const VitalsTrendChart: React.FC<Props> = ({
                 <span>Avg SpO2 {summary.avgSpo2}%</span>
               </div>
             ) : (
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Track systolic/diastolic blood pressure, pulse, oxygen saturation, respiratory rate, and temperature over the last 30 days.
               </p>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
             {[
               { id: 'cardio', label: 'BP & Pulse' },
               { id: 'respiratory', label: 'SpO2 & Resp' },
@@ -155,14 +171,25 @@ export const VitalsTrendChart: React.FC<Props> = ({
                 onClick={() => setMetricGroup(opt.id as MetricGroup)}
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                   metricGroup === opt.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 {opt.label}
               </button>
             ))}
           </div>
+
+          {chartData.length > 0 && (
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download as PNG</span>
+            </button>
+          )}
 
           {canRecordVitals && onRequestRecordVitals && (
             <button
@@ -178,18 +205,18 @@ export const VitalsTrendChart: React.FC<Props> = ({
       </div>
 
       {chartData.length > 0 ? (
-        <div className={compact ? 'h-56' : 'h-72'}>
+        <div ref={chartContainerRef} className={compact ? 'h-56' : 'h-72'}>
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 10, right: 16, left: -10, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridStroke} />
               <XAxis
                 dataKey="dateLabel"
-                tick={{ fontSize: 11, fill: '#64748B' }}
-                stroke="#CBD5E1"
+                tick={{ fontSize: 11, fill: tickColor }}
+                stroke={axisStroke}
               />
               <YAxis
-                tick={{ fontSize: 11, fill: '#64748B' }}
-                stroke="#CBD5E1"
+                tick={{ fontSize: 11, fill: tickColor }}
+                stroke={axisStroke}
                 domain={
                   metricGroup === 'temperature'
                     ? [35.5, 40]
@@ -203,7 +230,7 @@ export const VitalsTrendChart: React.FC<Props> = ({
                   if (!active || !payload || !payload.length) return null;
                   const row = payload[0].payload;
                   return (
-                    <div className="bg-slate-900 text-white p-3 rounded-xl shadow-xl text-xs space-y-1 font-mono tabular-nums">
+                    <div className="bg-slate-900 dark:bg-slate-950 text-white p-3 rounded-xl shadow-xl border border-slate-800 text-xs space-y-1 font-mono tabular-nums">
                       <div className="font-sans font-bold text-slate-100">{row.fullDateLabel}</div>
                       <div className="text-blue-300">BP: {row.blood_pressure} mmHg</div>
                       <div className="text-rose-300">Pulse: {row.pulse} bpm</div>
@@ -219,20 +246,23 @@ export const VitalsTrendChart: React.FC<Props> = ({
                   );
                 }}
               />
-              <Legend verticalAlign="top" align="right" iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
+              <Legend verticalAlign="top" align="right" iconType="circle" wrapperStyle={{ fontSize: '12px', color: tickColor }} />
 
               {(metricGroup === 'cardio' || metricGroup === 'all') && (
                 <>
-                  <ReferenceLine y={120} stroke="#94A3B8" strokeDasharray="4 4" />
+                  <ReferenceLine y={120} stroke={tickColor} strokeDasharray="4 4" />
                   <Line
                     type="monotone"
                     dataKey="systolic"
                     name="Systolic BP (mmHg)"
-                    stroke="#1D4ED8"
+                    stroke="#3B82F6"
                     strokeWidth={2.5}
                     dot={{ r: 3.5 }}
                     activeDot={{ r: 5 }}
                     connectNulls
+                    isAnimationActive
+                    animationDuration={800}
+                    animationEasing="ease-out"
                   />
                   <Line
                     type="monotone"
@@ -242,6 +272,9 @@ export const VitalsTrendChart: React.FC<Props> = ({
                     strokeWidth={2}
                     dot={{ r: 3 }}
                     connectNulls
+                    isAnimationActive
+                    animationDuration={800}
+                    animationEasing="ease-out"
                   />
                   <Line
                     type="monotone"
@@ -251,6 +284,9 @@ export const VitalsTrendChart: React.FC<Props> = ({
                     strokeWidth={2.5}
                     dot={{ r: 3.5 }}
                     activeDot={{ r: 5 }}
+                    isAnimationActive
+                    animationDuration={800}
+                    animationEasing="ease-out"
                   />
                 </>
               )}
@@ -265,6 +301,9 @@ export const VitalsTrendChart: React.FC<Props> = ({
                     strokeWidth={2.5}
                     dot={{ r: 3.5 }}
                     activeDot={{ r: 5 }}
+                    isAnimationActive
+                    animationDuration={800}
+                    animationEasing="ease-out"
                   />
                   <Line
                     type="monotone"
@@ -273,6 +312,9 @@ export const VitalsTrendChart: React.FC<Props> = ({
                     stroke="#D97706"
                     strokeWidth={2}
                     dot={{ r: 3 }}
+                    isAnimationActive
+                    animationDuration={800}
+                    animationEasing="ease-out"
                   />
                 </>
               )}
@@ -280,16 +322,19 @@ export const VitalsTrendChart: React.FC<Props> = ({
               {(metricGroup === 'temperature' || metricGroup === 'all') && (
                 <>
                   {metricGroup === 'temperature' && (
-                    <ReferenceLine y={37.0} stroke="#94A3B8" strokeDasharray="4 4" />
+                    <ReferenceLine y={37.0} stroke={tickColor} strokeDasharray="4 4" />
                   )}
                   <Line
                     type="monotone"
                     dataKey="temperature"
                     name="Temp (°C)"
-                    stroke="#7C3AED"
+                    stroke="#8B5CF6"
                     strokeWidth={2.5}
                     dot={{ r: 3.5 }}
                     activeDot={{ r: 5 }}
+                    isAnimationActive
+                    animationDuration={800}
+                    animationEasing="ease-out"
                   />
                 </>
               )}
@@ -297,8 +342,8 @@ export const VitalsTrendChart: React.FC<Props> = ({
           </ResponsiveContainer>
         </div>
       ) : (
-        <div className="h-44 flex flex-col items-center justify-center text-center border border-dashed border-slate-200 rounded-xl p-4 space-y-2">
-          <p className="text-xs text-slate-500">
+        <div className="h-44 flex flex-col items-center justify-center text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-xl p-4 space-y-2">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             No vitals recorded in the last 30 days for this patient.
           </p>
           {canRecordVitals && onRequestRecordVitals && (
@@ -315,3 +360,4 @@ export const VitalsTrendChart: React.FC<Props> = ({
     </div>
   );
 };
+

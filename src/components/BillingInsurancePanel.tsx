@@ -12,7 +12,8 @@ import {
   X,
   Clock,
   AlertCircle,
-  ExternalLink
+  ExternalLink,
+  Printer
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
 import { downloadPaymentReceiptPdf } from '../lib/pdfGenerators';
@@ -52,27 +53,27 @@ function renderBillStatusBadge(statusRaw: string) {
   const s = String(statusRaw || 'pending').toLowerCase();
   if (s === 'paid') {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-100 text-emerald-800">
+      <span className="print-badge-paid inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
         <CheckCircle2 className="w-3 h-3" /> Paid
       </span>
     );
   }
   if (s === 'verification_pending') {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800">
+      <span className="print-badge-verification inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
         <Clock className="w-3 h-3" /> Verification Pending
       </span>
     );
   }
   if (s === 'failed') {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-rose-100 text-rose-800">
+      <span className="print-badge-failed inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300">
         <AlertCircle className="w-3 h-3" /> Failed
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-orange-100 text-orange-800">
+    <span className="print-badge-pending inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-[11px] font-bold bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300">
       <Clock className="w-3 h-3" /> Pending
     </span>
   );
@@ -130,6 +131,21 @@ export const BillingInsurancePanel: React.FC<Props> = ({
   const [submittingUpi, setSubmittingUpi] = useState(false);
   const [processingRazorpay, setProcessingRazorpay] = useState(false);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const [printInvoiceTarget, setPrintInvoiceTarget] = useState<{
+    kind: 'bill' | 'invoice';
+    ref: string;
+    date: string;
+    patientName: string;
+    patientCode?: string;
+    category: string;
+    description: string;
+    totalAmount: number;
+    balanceDue: number;
+    currencySymbol: string;
+    status: string;
+    transactionId?: string | null;
+    items?: Array<{ description: string; category?: string; quantity: number; unit_price: number; line_total: number }>;
+  } | null>(null);
 
   const loadFinance = async () => {
     setLoading(true);
@@ -357,93 +373,131 @@ export const BillingInsurancePanel: React.FC<Props> = ({
     );
   }, [bills, searchTerm]);
 
+  const triggerInvoicePrint = () => {
+    document.body.classList.add('invoice-print-mode');
+    const cleanup = () => {
+      document.body.classList.remove('invoice-print-mode');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    try {
+      window.print();
+    } finally {
+      setTimeout(cleanup, 600);
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900">
-            {adminPaymentsOnly
-              ? 'All Hospital Payments & Bills'
-              : userRole === 'patient'
-                ? 'My Bills & QR Payments'
-                : 'Billing, QR Payments & Insurance Claims'}
-          </h2>
-          <p className="text-sm text-slate-500 mt-1">
-            {userRole === 'patient'
-              ? 'Scan the hospital UPI QR code to pay pending bills, submit your transaction ID, and download verified PDF receipts.'
-              : 'Create patient bills, verify patient UPI transaction IDs, reconcile invoices, and manage TPA claims.'}
-          </p>
+    <div className="print-billing-invoice space-y-6">
+      <div className="print-hide-when-isolated space-y-6">
+        <div className="print-only print-doc-header">
+          <div>
+            <div className="text-lg font-bold tracking-tight text-slate-900">{billingConfig.hospitalName} · Billing &amp; Financial Ledger</div>
+            <div className="text-xs text-slate-600">{billingConfig.hospitalAddress} · Tel: {billingConfig.hospitalPhone}</div>
+          </div>
+          <div className="text-right text-xs text-slate-600">
+            <div className="font-bold uppercase tracking-wider text-slate-900">Billing &amp; Invoice Statement</div>
+            <div>Printed: {new Date().toLocaleString()}</div>
+            <div>Bills Shown: {displayedBills.length}</div>
+          </div>
         </div>
-        {isStaff && (
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Create Patient Bill</span>
-          </button>
-        )}
-      </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+              {adminPaymentsOnly
+                ? 'All Hospital Payments & Bills'
+                : userRole === 'patient'
+                  ? 'My Bills & QR Payments'
+                  : 'Billing, QR Payments & Insurance Claims'}
+            </h2>
+            <p className="no-print text-sm text-slate-500 dark:text-slate-400 mt-1">
+              {userRole === 'patient'
+                ? 'Scan the hospital UPI QR code to pay pending bills, submit your transaction ID, and download verified PDF receipts.'
+                : 'Create patient bills, verify patient UPI transaction IDs, reconcile invoices, and manage TPA claims.'}
+            </p>
+          </div>
+          <div className="no-print flex items-center gap-2 flex-wrap shrink-0">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold shadow-xs"
+              title="Print Billing Statement"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print Statement</span>
+            </button>
+            {isStaff && (
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold shadow-sm shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create Patient Bill</span>
+              </button>
+            )}
+          </div>
+        </div>
 
       {/* ADMIN PAYMENTS SUMMARY */}
       {adminPaymentsOnly && summary && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500">Paid Total</span>
-            <p className="text-2xl font-bold text-emerald-600 mt-1 font-mono">₹{Number(summary.paidTotal || 0).toLocaleString()}</p>
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Paid Total</span>
+            <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1 font-mono">₹{Number(summary.paidTotal || 0).toLocaleString()}</p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500">Verification Pending</span>
-            <p className="text-2xl font-bold text-amber-600 mt-1 font-mono">₹{Number(summary.verificationPendingTotal || 0).toLocaleString()}</p>
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Verification Pending</span>
+            <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1 font-mono">₹{Number(summary.verificationPendingTotal || 0).toLocaleString()}</p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500">Pending Payment</span>
-            <p className="text-2xl font-bold text-orange-600 mt-1 font-mono">₹{Number(summary.pendingTotal || 0).toLocaleString()}</p>
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Pending Payment</span>
+            <p className="text-2xl font-bold text-orange-600 dark:text-orange-400 mt-1 font-mono">₹{Number(summary.pendingTotal || 0).toLocaleString()}</p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500">Failed / Disputed</span>
-            <p className="text-2xl font-bold text-rose-600 mt-1 font-mono">₹{Number(summary.failedTotal || 0).toLocaleString()}</p>
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Failed / Disputed</span>
+            <p className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1 font-mono">₹{Number(summary.failedTotal || 0).toLocaleString()}</p>
           </div>
         </div>
       )}
 
       {!adminPaymentsOnly && ledger?.totals && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500">Total Invoiced</span>
-            <p className="text-2xl font-bold text-slate-900 mt-1">${ledger.totals.totalInvoiced}</p>
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Invoiced</span>
+            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">${ledger.totals.totalInvoiced}</p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500">Total Collected</span>
-            <p className="text-2xl font-bold text-emerald-600 mt-1">${ledger.totals.totalCollected}</p>
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Collected</span>
+            <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">${ledger.totals.totalCollected}</p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500">Outstanding Due</span>
-            <p className="text-2xl font-bold text-amber-600 mt-1">${ledger.totals.totalOutstanding}</p>
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Outstanding Due</span>
+            <p className="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">${ledger.totals.totalOutstanding}</p>
           </div>
-          <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500">Operating Expenses</span>
-            <p className="text-2xl font-bold text-slate-900 mt-1">${ledger.totals.totalExpenses}</p>
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Operating Expenses</span>
+            <p className="text-2xl font-bold text-slate-900 dark:text-slate-100 mt-1">${ledger.totals.totalExpenses}</p>
           </div>
         </div>
       )}
 
       {/* BILLS FILTERS */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-wrap items-center gap-3 text-xs">
+      <div className="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-wrap items-center gap-3 text-xs">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by bill ref, patient name, description, or transaction ID..."
-            className="w-full pl-9 pr-3 py-2 bg-slate-100 rounded-xl"
+            className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 bg-slate-100 rounded-xl font-semibold text-slate-700"
+          className="px-3 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl font-semibold text-slate-700 dark:text-slate-200"
         >
           <option value="All">All Statuses</option>
           <option value="pending">Pending</option>
@@ -454,7 +508,7 @@ export const BillingInsurancePanel: React.FC<Props> = ({
         <select
           value={billTypeFilter}
           onChange={(e) => setBillTypeFilter(e.target.value)}
-          className="px-3 py-2 bg-slate-100 rounded-xl font-semibold text-slate-700"
+          className="px-3 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl font-semibold text-slate-700 dark:text-slate-200"
         >
           <option value="All">All Bill Types</option>
           <option value="consultation">Consultation</option>
@@ -463,72 +517,97 @@ export const BillingInsurancePanel: React.FC<Props> = ({
           <option value="room">Room</option>
           <option value="other">Other</option>
         </select>
-        <div className="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl">
-          <Calendar className="w-3.5 h-3.5 text-slate-500" />
+        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-xl">
+          <Calendar className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
           <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="bg-transparent" />
-          <span className="text-slate-400">to</span>
+          <span className="text-slate-400 dark:text-slate-500">to</span>
           <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="bg-transparent" />
         </div>
       </div>
 
       {/* BILLS & QR PAYMENTS TABLE */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <QrCode className="w-4 h-4 text-blue-600" />
-            <h3 className="font-bold text-slate-900 text-sm">
+            <QrCode className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">
               {userRole === 'patient' ? 'My Bills' : 'Patient Bills & UPI Payments'} ({displayedBills.length})
             </h3>
           </div>
-          <span className="text-xs text-slate-500 font-mono">UPI: {billingConfig.upiId}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">UPI: {billingConfig.upiId}</span>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-xs text-slate-500">Loading bills...</div>
+          <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">Loading bills...</div>
         ) : displayedBills.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-400">No bills match the selected filters.</div>
+          <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">No bills match the selected filters.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold text-xs uppercase">
+                <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-xs uppercase">
                   <th className="p-4">Bill Ref</th>
                   <th className="p-4">Patient</th>
                   <th className="p-4">Type & Description</th>
                   <th className="p-4">Amount</th>
                   <th className="p-4">Transaction ID</th>
                   <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Actions</th>
+                  <th className="p-4 text-right print-hide-col">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {displayedBills.map((bill) => {
                   const status = String(bill.status || 'pending').toLowerCase();
                   return (
-                    <tr key={bill.id} className="hover:bg-slate-50/60">
+                    <tr key={bill.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
                       <td className="p-4 text-xs">
-                        <div className="font-mono font-bold text-blue-700">{bill.payment_ref}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">{String(bill.created_at || '').slice(0, 10)}</div>
+                        <div className="font-mono font-bold text-blue-700 dark:text-blue-400">{bill.payment_ref}</div>
+                        <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono">{String(bill.created_at || '').slice(0, 10)}</div>
                       </td>
                       <td className="p-4 text-xs">
-                        <div className="font-semibold text-slate-900">{bill.patient_name}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">{bill.patient_code}</div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">{bill.patient_name}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{bill.patient_code}</div>
                       </td>
                       <td className="p-4 text-xs">
-                        <span className="uppercase text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                        <span className="uppercase text-[10px] font-bold text-slate-500 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
                           {bill.bill_type || 'other'}
                         </span>
-                        <div className="text-slate-800 font-medium mt-1">{bill.description}</div>
+                        <div className="text-slate-800 dark:text-slate-200 font-medium mt-1">{bill.description}</div>
                       </td>
-                      <td className="p-4 text-xs font-mono font-bold text-slate-900">
+                      <td className="p-4 text-xs font-mono font-bold text-slate-900 dark:text-slate-100">
                         ₹{Number(bill.amount || 0).toFixed(2)}
                       </td>
-                      <td className="p-4 text-xs font-mono text-slate-600">
+                      <td className="p-4 text-xs font-mono text-slate-600 dark:text-slate-400">
                         {bill.transaction_id || '—'}
                       </td>
                       <td className="p-4">{renderBillStatusBadge(status)}</td>
-                      <td className="p-4 text-right">
+                      <td className="p-4 text-right print-hide-col">
                         <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPrintInvoiceTarget({
+                                kind: 'bill',
+                                ref: bill.payment_ref,
+                                date: String(bill.created_at || '').slice(0, 10),
+                                patientName: bill.patient_name || 'Patient',
+                                patientCode: bill.patient_code,
+                                category: String(bill.bill_type || 'Medical Service').toUpperCase(),
+                                description: bill.description || 'Hospital Services',
+                                totalAmount: Number(bill.amount || 0),
+                                balanceDue: status === 'paid' ? 0 : Number(bill.amount || 0),
+                                currencySymbol: '₹',
+                                status: bill.status || 'pending',
+                                transactionId: bill.transaction_id,
+                                items: Array.isArray(bill.items) ? bill.items : undefined
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold"
+                            title="Print Invoice"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Print</span>
+                          </button>
                           {(status === 'pending' || status === 'failed') && (
                             <button
                               type="button"
@@ -554,7 +633,7 @@ export const BillingInsurancePanel: React.FC<Props> = ({
                                   type="button"
                                   disabled={confirmingId === bill.id}
                                   onClick={() => handleConfirmPayment(bill, 'failed')}
-                                  className="px-2.5 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 rounded-lg text-xs font-semibold"
+                                  className="px-2.5 py-1.5 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 dark:hover:bg-rose-900/70 text-rose-800 dark:text-rose-300 rounded-lg text-xs font-semibold"
                                 >
                                   Reject
                                 </button>
@@ -565,7 +644,7 @@ export const BillingInsurancePanel: React.FC<Props> = ({
                             <button
                               type="button"
                               onClick={() => handleDownloadReceipt(bill)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white rounded-lg text-xs font-semibold"
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>Download Receipt</span>
@@ -585,43 +664,69 @@ export const BillingInsurancePanel: React.FC<Props> = ({
       {/* EXISTING INVOICES & INSURANCE SECTION (preserved when not in Admin-only Payments subpage) */}
       {!adminPaymentsOnly && (
         <>
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center space-x-2">
-              <CreditCard className="w-4 h-4 text-blue-600" />
-              <h3 className="font-bold text-slate-900 text-sm">Patient Invoices</h3>
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center space-x-2">
+              <CreditCard className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">Patient Invoices</h3>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold text-xs uppercase">
+                  <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-xs uppercase">
                     <th className="p-4">Invoice #</th>
                     <th className="p-4">Patient</th>
                     <th className="p-4">Description</th>
                     <th className="p-4">Total</th>
                     <th className="p-4">Balance Due</th>
                     <th className="p-4">Status</th>
-                    <th className="p-4 text-right">Settle</th>
+                    <th className="p-4 text-right print-hide-col">Settle</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {invoices.map((inv) => (
-                    <tr key={inv.id}>
-                      <td className="p-4 font-mono text-xs text-blue-600 font-semibold">{inv.invoice_number}</td>
-                      <td className="p-4 text-xs font-semibold text-slate-900">{inv.patient_name}</td>
-                      <td className="p-4 text-xs text-slate-700">{inv.description}</td>
-                      <td className="p-4 text-xs font-mono">${Number(inv.total_amount).toFixed(2)}</td>
-                      <td className="p-4 text-xs font-mono font-bold text-slate-900">${Number(inv.balance_due).toFixed(2)}</td>
-                      <td className="p-4 text-xs font-semibold">{inv.status}</td>
-                      <td className="p-4 text-right">
-                        {Number(inv.balance_due) > 0 ? (
-                          <button onClick={() => handlePay(inv)} className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold">
-                            Pay Full Due
+                    <tr key={inv.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40">
+                      <td className="p-4 font-mono text-xs text-blue-600 dark:text-blue-400 font-semibold">{inv.invoice_number}</td>
+                      <td className="p-4 text-xs font-semibold text-slate-900 dark:text-slate-100">{inv.patient_name}</td>
+                      <td className="p-4 text-xs text-slate-700 dark:text-slate-300">{inv.description}</td>
+                      <td className="p-4 text-xs font-mono text-slate-800 dark:text-slate-200">${Number(inv.total_amount).toFixed(2)}</td>
+                      <td className="p-4 text-xs font-mono font-bold text-slate-900 dark:text-slate-100">${Number(inv.balance_due).toFixed(2)}</td>
+                      <td className="p-4 text-xs font-semibold text-slate-800 dark:text-slate-200">{inv.status}</td>
+                      <td className="p-4 text-right print-hide-col">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPrintInvoiceTarget({
+                                kind: 'invoice',
+                                ref: inv.invoice_number,
+                                date: String(inv.created_at || new Date().toISOString()).slice(0, 10),
+                                patientName: inv.patient_name || 'Patient',
+                                patientCode: inv.patient_code,
+                                category: 'HOSPITAL INVOICE',
+                                description: inv.description || 'Clinical Billing Charges',
+                                totalAmount: Number(inv.total_amount || 0),
+                                balanceDue: Number(inv.balance_due || 0),
+                                currencySymbol: '$',
+                                status: inv.status || (Number(inv.balance_due) > 0 ? 'Pending' : 'Paid'),
+                                items: Array.isArray(inv.items) ? inv.items : undefined
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold"
+                            title="Print Invoice"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Print</span>
                           </button>
-                        ) : (
-                          <span className="inline-flex items-center text-xs text-emerald-700 font-semibold gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Settled
-                          </span>
-                        )}
+                          {Number(inv.balance_due) > 0 ? (
+                            <button onClick={() => handlePay(inv)} className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold">
+                              Pay Full Due
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center text-xs text-emerald-700 dark:text-emerald-400 font-semibold gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Settled
+                            </span>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -631,19 +736,19 @@ export const BillingInsurancePanel: React.FC<Props> = ({
           </div>
 
           {insurance.cases?.length > 0 && (
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
+            <div className="print-avoid-break bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
               <div className="flex items-center space-x-2">
-                <ShieldCheck className="w-4 h-4 text-indigo-600" />
-                <h3 className="font-bold text-slate-900 text-sm">Insurance Pre-Authorizations & Claims</h3>
+                <ShieldCheck className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">Insurance Pre-Authorizations & Claims</h3>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {insurance.cases.map((c: any) => (
-                  <div key={c.id} className="p-3 bg-slate-50 rounded-xl text-xs flex items-center justify-between">
+                  <div key={c.id} className="p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs flex items-center justify-between">
                     <div>
-                      <div className="font-semibold text-slate-900">{c.case_ref} · {c.patient_name}</div>
-                      <div className="text-slate-500">{c.provider_name} · Policy {c.policy_number} · Est. ${c.estimated_amount}</div>
+                      <div className="font-semibold text-slate-900 dark:text-slate-100">{c.case_ref} · {c.patient_name}</div>
+                      <div className="text-slate-500 dark:text-slate-400">{c.provider_name} · Policy {c.policy_number} · Est. ${c.estimated_amount}</div>
                     </div>
-                    <span className="font-semibold text-indigo-700">{c.status}</span>
+                    <span className="font-semibold text-indigo-700 dark:text-indigo-400">{c.status}</span>
                   </div>
                 ))}
               </div>
@@ -652,21 +757,27 @@ export const BillingInsurancePanel: React.FC<Props> = ({
         </>
       )}
 
+        <div className="print-only print-doc-footer">
+          <span>{billingConfig.hospitalName} · Accounts &amp; Patient Billing Department</span>
+          <span>UPI: {billingConfig.upiId}</span>
+        </div>
+      </div>
+
       {/* CREATE PATIENT BILL MODAL */}
       {createOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <form onSubmit={handleCreateBill} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-base text-slate-900">Create Patient Bill</h3>
-              <button type="button" onClick={() => setCreateOpen(false)}><X className="w-5 h-5 text-slate-400" /></button>
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <form onSubmit={handleCreateBill} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Create Patient Bill</h3>
+              <button type="button" onClick={() => setCreateOpen(false)}><X className="w-5 h-5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" /></button>
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Patient *</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Patient *</label>
               <select
                 required
                 value={billForm.patient_id}
                 onChange={(e) => setBillForm({ ...billForm, patient_id: e.target.value })}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl"
               >
                 <option value="">Select patient...</option>
                 {patients.map((p) => (
@@ -675,12 +786,12 @@ export const BillingInsurancePanel: React.FC<Props> = ({
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Bill Type *</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Bill Type *</label>
               <select
                 required
                 value={billForm.bill_type}
                 onChange={(e) => setBillForm({ ...billForm, bill_type: e.target.value })}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl"
               >
                 <option value="consultation">Consultation</option>
                 <option value="lab test">Lab Test</option>
@@ -690,17 +801,17 @@ export const BillingInsurancePanel: React.FC<Props> = ({
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Description *</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Description *</label>
               <input
                 required
                 placeholder="e.g., Cardiology Specialist Consultation & ECG"
                 value={billForm.description}
                 onChange={(e) => setBillForm({ ...billForm, description: e.target.value })}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl"
               />
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Amount (INR) *</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Amount (INR) *</label>
               <input
                 required
                 type="number"
@@ -709,11 +820,11 @@ export const BillingInsurancePanel: React.FC<Props> = ({
                 placeholder="500.00"
                 value={billForm.amount}
                 onChange={(e) => setBillForm({ ...billForm, amount: e.target.value })}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl font-mono"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl font-mono"
               />
             </div>
             <div className="flex gap-2 pt-2">
-              <button type="button" onClick={() => setCreateOpen(false)} className="flex-1 py-2.5 bg-slate-100 text-slate-700 rounded-xl font-semibold">
+              <button type="button" onClick={() => setCreateOpen(false)} className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl font-semibold">
                 Cancel
               </button>
               <button type="submit" disabled={creating} className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold">
@@ -726,32 +837,32 @@ export const BillingInsurancePanel: React.FC<Props> = ({
 
       {/* UPI QR PAYMENT MODAL */}
       {payModalBill && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-xl max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-xl max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
               <div>
-                <h3 className="font-bold text-base text-slate-900">Scan & Pay via UPI</h3>
-                <p className="text-slate-500 font-mono">{payModalBill.payment_ref}</p>
+                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Scan & Pay via UPI</h3>
+                <p className="text-slate-500 dark:text-slate-400 font-mono">{payModalBill.payment_ref}</p>
               </div>
-              <button type="button" onClick={() => setPayModalBill(null)}><X className="w-5 h-5 text-slate-400" /></button>
+              <button type="button" onClick={() => setPayModalBill(null)}><X className="w-5 h-5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" /></button>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col items-center text-center space-y-3">
+            <div className="bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-2xl p-4 flex flex-col items-center text-center space-y-3">
               {upiQrDataUrl ? (
                 <img src={upiQrDataUrl} alt="UPI Payment QR Code" className="w-48 h-48 rounded-xl border border-slate-200 bg-white p-2" />
               ) : (
-                <div className="w-48 h-48 rounded-xl bg-slate-200 flex items-center justify-center text-slate-500">Generating QR...</div>
+                <div className="w-48 h-48 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-500 dark:text-slate-300">Generating QR...</div>
               )}
               <div className="space-y-1">
-                <div className="text-2xl font-bold font-mono text-slate-900">₹{Number(payModalBill.amount || 0).toFixed(2)}</div>
-                <div className="font-bold text-sm text-blue-700">{billingConfig.hospitalName}</div>
-                <div className="text-slate-600">{payModalBill.bill_type?.toUpperCase()} · {payModalBill.description}</div>
-                <div className="font-mono text-[11px] text-slate-500">UPI ID: {billingConfig.upiId}</div>
+                <div className="text-2xl font-bold font-mono text-slate-900 dark:text-slate-100">₹{Number(payModalBill.amount || 0).toFixed(2)}</div>
+                <div className="font-bold text-sm text-blue-700 dark:text-blue-400">{billingConfig.hospitalName}</div>
+                <div className="text-slate-600 dark:text-slate-300">{payModalBill.bill_type?.toUpperCase()} · {payModalBill.description}</div>
+                <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">UPI ID: {billingConfig.upiId}</div>
               </div>
               {upiUri && (
                 <a
                   href={upiUri}
-                  className="inline-flex items-center gap-1.5 text-blue-600 font-semibold hover:underline"
+                  className="inline-flex items-center gap-1.5 text-blue-600 dark:text-blue-400 font-semibold hover:underline"
                 >
                   <span>Open in UPI App</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -761,7 +872,7 @@ export const BillingInsurancePanel: React.FC<Props> = ({
 
             <form onSubmit={handleSubmitUpi} className="space-y-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Enter UPI Transaction ID / UTR *
                 </label>
                 <input
@@ -770,9 +881,9 @@ export const BillingInsurancePanel: React.FC<Props> = ({
                   placeholder="e.g., 432819045612"
                   value={txnInput}
                   onChange={(e) => setTxnInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl font-mono"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl font-mono"
                 />
-                <p className="text-[11px] text-slate-500 mt-1">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                   After submission, status becomes <strong>Verification Pending</strong> until confirmed by hospital staff.
                 </p>
               </div>
@@ -786,7 +897,7 @@ export const BillingInsurancePanel: React.FC<Props> = ({
             </form>
 
             {billingConfig.razorpayEnabled && (
-              <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                 <button
                   type="button"
                   disabled={processingRazorpay}
@@ -797,6 +908,123 @@ export const BillingInsurancePanel: React.FC<Props> = ({
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* PRINTABLE INVOICE / BILL SHEET MODAL */}
+      {printInvoiceTarget && (
+        <div className="print-modal-backdrop fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div id="invoice-print-sheet" className="print-modal-panel bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 space-y-5 text-xs shadow-xl max-h-[92vh] overflow-y-auto">
+            <div className="no-print flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Printable Billing Invoice</h3>
+                <p className="text-slate-500 dark:text-slate-400 font-mono">{printInvoiceTarget.ref}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={triggerInvoicePrint}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl font-semibold"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Invoice</span>
+                </button>
+                <button type="button" onClick={() => setPrintInvoiceTarget(null)} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="print-doc-header flex items-start justify-between border-b-2 border-slate-900 dark:border-slate-700 pb-4">
+              <div>
+                <div className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">{billingConfig.hospitalName}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-400">{billingConfig.hospitalAddress}</div>
+                <div className="text-xs text-slate-600 dark:text-slate-400">Tel: {billingConfig.hospitalPhone} · UPI: {billingConfig.upiId}</div>
+              </div>
+              <div className="text-right space-y-1">
+                <div className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-slate-100">Tax Invoice / Bill</div>
+                <div className="font-mono font-semibold text-blue-700 dark:text-blue-400">{printInvoiceTarget.ref}</div>
+                <div className="text-slate-500 dark:text-slate-400">Date: {printInvoiceTarget.date}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Billed To</div>
+                <div className="font-bold text-sm text-slate-900 dark:text-slate-100">{printInvoiceTarget.patientName}</div>
+                {printInvoiceTarget.patientCode && (
+                  <div className="font-mono text-slate-600 dark:text-slate-300">MRN: {printInvoiceTarget.patientCode}</div>
+                )}
+              </div>
+              <div className="sm:text-right space-y-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Payment Status</div>
+                <div>{renderBillStatusBadge(printInvoiceTarget.status)}</div>
+                {printInvoiceTarget.transactionId && (
+                  <div className="font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                    Txn / UTR: {printInvoiceTarget.transactionId}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] uppercase">
+                    <th className="p-3">Category</th>
+                    <th className="p-3">Description</th>
+                    <th className="p-3 text-right">Qty</th>
+                    <th className="p-3 text-right">Unit Price</th>
+                    <th className="p-3 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                  {(printInvoiceTarget.items && printInvoiceTarget.items.length > 0
+                    ? printInvoiceTarget.items
+                    : [
+                        {
+                          category: printInvoiceTarget.category,
+                          description: printInvoiceTarget.description,
+                          quantity: 1,
+                          unit_price: printInvoiceTarget.totalAmount,
+                          line_total: printInvoiceTarget.totalAmount
+                        }
+                      ]
+                  ).map((item, idx) => (
+                    <tr key={idx}>
+                      <td className="p-3 font-semibold uppercase text-[10px] text-slate-600 dark:text-slate-300">{item.category || printInvoiceTarget.category}</td>
+                      <td className="p-3 text-slate-900 dark:text-slate-100 font-medium">{item.description}</td>
+                      <td className="p-3 text-right font-mono">{item.quantity}</td>
+                      <td className="p-3 text-right font-mono">{printInvoiceTarget.currencySymbol}{Number(item.unit_price).toFixed(2)}</td>
+                      <td className="p-3 text-right font-mono font-semibold text-slate-900 dark:text-slate-100">{printInvoiceTarget.currencySymbol}{Number(item.line_total).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex justify-end">
+              <div className="w-full sm:w-64 space-y-1.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl p-4">
+                <div className="flex justify-between text-slate-600 dark:text-slate-300">
+                  <span>Total Billed</span>
+                  <span className="font-mono font-semibold">{printInvoiceTarget.currencySymbol}{printInvoiceTarget.totalAmount.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                  <span>Amount Paid</span>
+                  <span className="font-mono font-semibold">{printInvoiceTarget.currencySymbol}{(printInvoiceTarget.totalAmount - printInvoiceTarget.balanceDue).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between pt-2 border-t border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100">
+                  <span>Balance Due</span>
+                  <span className="font-mono">{printInvoiceTarget.currencySymbol}{printInvoiceTarget.balanceDue.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="print-doc-footer flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-3 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>Computer-generated hospital invoice · No physical signature required</span>
+              <span>{billingConfig.hospitalName}</span>
+            </div>
           </div>
         </div>
       )}

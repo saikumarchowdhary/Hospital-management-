@@ -171,6 +171,23 @@ export function runMigrations(db) {
   ensureCol('employee_profiles', 'qualification', 'TEXT');
   ensureCol('employee_profiles', 'shift', "TEXT DEFAULT 'Day'");
   ensureCol('employee_profiles', 'photo_url', 'TEXT');
+  ensureCol('rooms', 'hardware_supported', 'INTEGER NOT NULL DEFAULT 1');
+  ensureCol('maintenance_requests', 'parts_used', 'TEXT');
+  ensureCol('maintenance_requests', 'resolution_time', 'TEXT');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS room_control_states (
+      bed_id INTEGER PRIMARY KEY REFERENCES beds(id) ON DELETE CASCADE,
+      room_id INTEGER REFERENCES rooms(id) ON DELETE CASCADE,
+      light_on INTEGER NOT NULL DEFAULT 0,
+      janitorial_requested INTEGER NOT NULL DEFAULT 0,
+      janitorial_task_id INTEGER REFERENCES housekeeping_tasks(id) ON DELETE SET NULL,
+      last_action TEXT,
+      last_actor_id INTEGER REFERENCES users(id),
+      last_action_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS staff_signup_requests (
@@ -475,6 +492,65 @@ export function runMigrations(db) {
       );
     }
   }
+  // Teleconsultation extensions (matching Supabase Postgres migration)
+  ensureCol('appointments', 'consultation_type', "TEXT NOT NULL DEFAULT 'in_person'");
+  ensureCol('appointments', 'room_id', 'TEXT');
+  ensureCol('appointments', 'health_issue', "TEXT NOT NULL DEFAULT ''");
+  ensureCol('appointments', 'slot_start', 'TEXT');
+  ensureCol('appointments', 'slot_end', 'TEXT');
+  ensureCol('appointments', 'started_at', 'TEXT');
+  ensureCol('appointments', 'ended_at', 'TEXT');
+  ensureCol('appointments', 'duration_seconds', 'INTEGER');
+  ensureCol('appointments', 'consent_given', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCol('appointments', 'doctor_waiting_notified', 'INTEGER NOT NULL DEFAULT 0');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS doctor_consultation_settings (
+      doctor_id INTEGER PRIMARY KEY REFERENCES doctor_profiles(id) ON DELETE CASCADE,
+      offers_audio INTEGER NOT NULL DEFAULT 1,
+      offers_video INTEGER NOT NULL DEFAULT 1,
+      fee_audio REAL NOT NULL DEFAULT 40,
+      fee_video REAL NOT NULL DEFAULT 60,
+      fee_in_person REAL NOT NULL DEFAULT 50,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS consultation_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      appointment_id INTEGER NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,
+      diagnosis TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      prescription TEXT NOT NULL DEFAULT '',
+      follow_up_date TEXT,
+      created_by INTEGER NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_consultation_notes_appt ON consultation_notes(appointment_id);
+    CREATE INDEX IF NOT EXISTS idx_appointments_slot_start ON appointments(slot_start);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_appointments_doctor_slot_start
+      ON appointments(doctor_id, slot_start)
+      WHERE slot_start IS NOT NULL AND lower(status) NOT IN ('cancelled', 'rescheduled');
+    CREATE INDEX IF NOT EXISTS idx_workflow_history_entity ON workflow_history(entity_type, entity_id, created_at);
+  `);
+
+  const apptsMissingRoom = db.all('SELECT id FROM appointments WHERE room_id IS NULL OR room_id = \'\'');
+  for (const row of apptsMissingRoom) {
+    db.run('UPDATE appointments SET room_id = ? WHERE id = ?', [crypto.randomUUID(), row.id]);
+  }
+
+  db.exec(`
+    INSERT OR IGNORE INTO doctor_consultation_settings (doctor_id, offers_audio, offers_video, fee_audio, fee_video, fee_in_person)
+    SELECT id,
+           1,
+           1,
+           MAX(25, ROUND(consultation_fee * 0.8)),
+           MAX(35, ROUND(consultation_fee * 1.1)),
+           consultation_fee
+    FROM doctor_profiles;
+  `);
+
   activatePendingDoctorAccounts(db);
   syncUsersPhoneNormalized(db);
   seedRoleAccessPasscodes(db);

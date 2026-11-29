@@ -17,7 +17,88 @@ body {
   @apply bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased transition-colors duration-200;
 }
 
+.print-only {
+  display: none;
+}
+
+.print-only-flex {
+  display: none;
+}
+
 @media print {
+  @page {
+    size: auto;
+    margin: 14mm 12mm;
+  }
+
+  html,
+  body {
+    color-scheme: light !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Hide app navigation, interactive controls, and action-only table columns */
+  aside,
+  header,
+  .no-print,
+  [data-print-hide="true"],
+  .print-hide-col {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-only-flex {
+    display: flex !important;
+  }
+
+  /* Expand layout containers so multi-page records/invoices never clip */
+  main {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .print-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+  }
+
+  .print-modal-panel {
+    position: static !important;
+    max-width: none !important;
+    max-height: none !important;
+    width: 100% !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  /* Existing QR Label Print Mode (supports single and multi-page batch sheets) */
+  body.qr-print-mode .print-hide-when-isolated {
+    display: none !important;
+  }
   body.qr-print-mode * {
     visibility: hidden;
   }
@@ -26,12 +107,334 @@ body {
     visibility: visible;
   }
   body.qr-print-mode #qr-print-sheet {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    padding: 12px;
-    margin: 0;
-    background: #ffffff;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  /* Isolated Patient Record & Billing Invoice Print Modes */
+  body.patient-record-print-mode .print-hide-when-isolated,
+  body.invoice-print-mode .print-hide-when-isolated {
+    display: none !important;
+  }
+
+  body.patient-record-print-mode * {
+    visibility: hidden;
+  }
+  body.patient-record-print-mode #patient-record-print-sheet,
+  body.patient-record-print-mode #patient-record-print-sheet * {
+    visibility: visible;
+  }
+  body.patient-record-print-mode #patient-record-print-sheet {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  body.invoice-print-mode * {
+    visibility: hidden;
+  }
+  body.invoice-print-mode #invoice-print-sheet,
+  body.invoice-print-mode #invoice-print-sheet * {
+    visibility: visible;
+  }
+  body.invoice-print-mode #invoice-print-sheet {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Professional White-Paper Normalization (even when Dark Mode is active) */
+  .print-patient-record,
+  .print-billing-invoice,
+  #patient-record-print-sheet,
+  #invoice-print-sheet {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 10.5pt;
+    line-height: 1.45;
+  }
+
+  .print-patient-record *,
+  .print-billing-invoice *,
+  #patient-record-print-sheet *,
+  #invoice-print-sheet * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  .print-patient-record [class*="dark:bg-slate-9"],
+  .print-patient-record [class*="bg-white"],
+  .print-billing-invoice [class*="dark:bg-slate-9"],
+  .print-billing-invoice [class*="bg-white"],
+  #patient-record-print-sheet [class*="dark:bg-slate-9"],
+  #patient-record-print-sheet [class*="bg-white"],
+  #invoice-print-sheet [class*="dark:bg-slate-9"],
+  #invoice-print-sheet [class*="bg-white"] {
+    background-color: #ffffff !important;
+  }
+
+  .print-patient-record [class*="bg-slate-50"],
+  .print-patient-record [class*="bg-slate-100"],
+  .print-patient-record [class*="dark:bg-slate-800"],
+  .print-billing-invoice [class*="bg-slate-50"],
+  .print-billing-invoice [class*="bg-slate-100"],
+  .print-billing-invoice [class*="dark:bg-slate-800"],
+  #patient-record-print-sheet [class*="bg-slate-50"],
+  #patient-record-print-sheet [class*="bg-slate-100"],
+  #patient-record-print-sheet [class*="dark:bg-slate-800"],
+  #invoice-print-sheet [class*="bg-slate-50"],
+  #invoice-print-sheet [class*="bg-slate-100"],
+  #invoice-print-sheet [class*="dark:bg-slate-800"] {
+    background-color: #f8fafc !important;
+  }
+
+  .print-patient-record h1,
+  .print-patient-record h2,
+  .print-patient-record h3,
+  .print-patient-record h4,
+  .print-patient-record [class*="text-slate-900"],
+  .print-patient-record [class*="dark:text-slate-100"],
+  .print-billing-invoice h1,
+  .print-billing-invoice h2,
+  .print-billing-invoice h3,
+  .print-billing-invoice h4,
+  .print-billing-invoice [class*="text-slate-900"],
+  .print-billing-invoice [class*="dark:text-slate-100"],
+  #patient-record-print-sheet h1,
+  #patient-record-print-sheet h2,
+  #patient-record-print-sheet h3,
+  #patient-record-print-sheet h4,
+  #patient-record-print-sheet [class*="text-slate-900"],
+  #patient-record-print-sheet [class*="dark:text-slate-100"],
+  #invoice-print-sheet h1,
+  #invoice-print-sheet h2,
+  #invoice-print-sheet h3,
+  #invoice-print-sheet h4,
+  #invoice-print-sheet [class*="text-slate-900"],
+  #invoice-print-sheet [class*="dark:text-slate-100"] {
+    color: #0f172a !important;
+  }
+
+  .print-patient-record [class*="text-slate-700"],
+  .print-patient-record [class*="text-slate-800"],
+  .print-patient-record [class*="dark:text-slate-200"],
+  .print-patient-record [class*="dark:text-slate-300"],
+  .print-billing-invoice [class*="text-slate-700"],
+  .print-billing-invoice [class*="text-slate-800"],
+  .print-billing-invoice [class*="dark:text-slate-200"],
+  .print-billing-invoice [class*="dark:text-slate-300"],
+  #patient-record-print-sheet [class*="text-slate-700"],
+  #patient-record-print-sheet [class*="text-slate-800"],
+  #patient-record-print-sheet [class*="dark:text-slate-200"],
+  #patient-record-print-sheet [class*="dark:text-slate-300"],
+  #invoice-print-sheet [class*="text-slate-700"],
+  #invoice-print-sheet [class*="text-slate-800"],
+  #invoice-print-sheet [class*="dark:text-slate-200"],
+  #invoice-print-sheet [class*="dark:text-slate-300"] {
+    color: #1e293b !important;
+  }
+
+  .print-patient-record [class*="text-slate-400"],
+  .print-patient-record [class*="text-slate-500"],
+  .print-patient-record [class*="text-slate-600"],
+  .print-patient-record [class*="dark:text-slate-400"],
+  .print-patient-record [class*="dark:text-slate-500"],
+  .print-billing-invoice [class*="text-slate-400"],
+  .print-billing-invoice [class*="text-slate-500"],
+  .print-billing-invoice [class*="text-slate-600"],
+  .print-billing-invoice [class*="dark:text-slate-400"],
+  .print-billing-invoice [class*="dark:text-slate-500"],
+  #patient-record-print-sheet [class*="text-slate-400"],
+  #patient-record-print-sheet [class*="text-slate-500"],
+  #patient-record-print-sheet [class*="text-slate-600"],
+  #patient-record-print-sheet [class*="dark:text-slate-400"],
+  #patient-record-print-sheet [class*="dark:text-slate-500"],
+  #invoice-print-sheet [class*="text-slate-400"],
+  #invoice-print-sheet [class*="text-slate-500"],
+  #invoice-print-sheet [class*="text-slate-600"],
+  #invoice-print-sheet [class*="dark:text-slate-400"],
+  #invoice-print-sheet [class*="dark:text-slate-500"] {
+    color: #475569 !important;
+  }
+
+  .print-patient-record [class*="text-blue-"],
+  .print-billing-invoice [class*="text-blue-"],
+  #patient-record-print-sheet [class*="text-blue-"],
+  #invoice-print-sheet [class*="text-blue-"] {
+    color: #1d4ed8 !important;
+  }
+
+  .print-patient-record [class*="text-emerald-"],
+  .print-billing-invoice [class*="text-emerald-"],
+  #patient-record-print-sheet [class*="text-emerald-"],
+  #invoice-print-sheet [class*="text-emerald-"] {
+    color: #047857 !important;
+  }
+
+  .print-patient-record [class*="text-amber-"],
+  .print-billing-invoice [class*="text-amber-"],
+  #patient-record-print-sheet [class*="text-amber-"],
+  #invoice-print-sheet [class*="text-amber-"] {
+    color: #b45309 !important;
+  }
+
+  .print-patient-record [class*="text-orange-"],
+  .print-billing-invoice [class*="text-orange-"],
+  #patient-record-print-sheet [class*="text-orange-"],
+  #invoice-print-sheet [class*="text-orange-"] {
+    color: #c2410c !important;
+  }
+
+  .print-patient-record [class*="text-rose-"],
+  .print-billing-invoice [class*="text-rose-"],
+  #patient-record-print-sheet [class*="text-rose-"],
+  #invoice-print-sheet [class*="text-rose-"] {
+    color: #be123c !important;
+  }
+
+  .print-patient-record [class*="text-indigo-"],
+  .print-billing-invoice [class*="text-indigo-"],
+  #patient-record-print-sheet [class*="text-indigo-"],
+  #invoice-print-sheet [class*="text-indigo-"] {
+    color: #4338ca !important;
+  }
+
+  .print-patient-record [class*="border-slate-"],
+  .print-billing-invoice [class*="border-slate-"],
+  #patient-record-print-sheet [class*="border-slate-"],
+  #invoice-print-sheet [class*="border-slate-"] {
+    border-color: #cbd5e1 !important;
+  }
+
+  /* Clinical & Financial Table Formatting */
+  .print-patient-record .overflow-x-auto,
+  .print-billing-invoice .overflow-x-auto,
+  #patient-record-print-sheet .overflow-x-auto,
+  #invoice-print-sheet .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .print-patient-record table,
+  .print-billing-invoice table,
+  #patient-record-print-sheet table,
+  #invoice-print-sheet table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9.5pt !important;
+  }
+
+  .print-patient-record thead,
+  .print-billing-invoice thead,
+  #patient-record-print-sheet thead,
+  #invoice-print-sheet thead {
+    display: table-header-group;
+  }
+
+  .print-patient-record tfoot,
+  .print-billing-invoice tfoot,
+  #patient-record-print-sheet tfoot,
+  #invoice-print-sheet tfoot {
+    display: table-footer-group;
+  }
+
+  .print-patient-record th,
+  .print-billing-invoice th,
+  #patient-record-print-sheet th,
+  #invoice-print-sheet th {
+    background-color: #f1f5f9 !important;
+    color: #334155 !important;
+    border-top: 1px solid #cbd5e1 !important;
+    border-bottom: 1.5px solid #94a3b8 !important;
+    padding: 7px 10px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.04em;
+  }
+
+  .print-patient-record td,
+  .print-billing-invoice td,
+  #patient-record-print-sheet td,
+  #invoice-print-sheet td {
+    border-bottom: 1px solid #e2e8f0 !important;
+    padding: 7px 10px !important;
+    vertical-align: top;
+  }
+
+  .print-patient-record tr,
+  .print-billing-invoice tr,
+  #patient-record-print-sheet tr,
+  #invoice-print-sheet tr,
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Letterhead & Footer for Printed Documents */
+  .print-doc-header {
+    display: flex !important;
+    align-items: flex-start;
+    justify-content: space-between;
+    border-bottom: 2px solid #0f172a !important;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+  }
+
+  .print-doc-footer {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid #cbd5e1 !important;
+    padding-top: 10px;
+    margin-top: 20px;
+    font-size: 8.5pt;
+    color: #64748b !important;
+  }
+
+  /* High-Contrast Semantic Print Status Badges */
+  .print-badge-paid {
+    background-color: #ecfdf5 !important;
+    color: #065f46 !important;
+    border: 1px solid #6ee7b7 !important;
+  }
+
+  .print-badge-pending {
+    background-color: #fff7ed !important;
+    color: #9a3412 !important;
+    border: 1px solid #fdba74 !important;
+  }
+
+  .print-badge-verification {
+    background-color: #fffbeb !important;
+    color: #92400e !important;
+    border: 1px solid #fcd34d !important;
+  }
+
+  .print-badge-failed {
+    background-color: #fff1f2 !important;
+    color: #9f1239 !important;
+    border: 1px solid #fda4af !important;
   }
 }
+

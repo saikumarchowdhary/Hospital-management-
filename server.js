@@ -34,7 +34,9 @@ import { createPublisherRouter } from './routes/publisher.js';
 import { createRadiologyRouter } from './routes/radiology.js';
 import { createReportsRouter } from './routes/reports.js';
 import { createIntegrationsRouter } from './routes/integrations.js';
+import { createTeleconsultRouter, markTeleconsultNoShows } from './routes/teleconsult.js';
 import { EventBroker } from './services/events.js';
+import { BedNotificationBatcher } from './services/bedNotificationBatcher.js';
 import { attachWebSocketServer } from './services/websocket.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -52,6 +54,10 @@ export function createHmsApp(options = {}) {
   const jwtSecret = options.jwtSecret || getJwtSecret(options.dataDir);
   const { upload, uploadDir } = createUploadMiddleware(options.uploadDir);
   const broker = new EventBroker(db);
+  const bedBatcher = new BedNotificationBatcher(db, broker, {
+    windowMs: options.bedBatchWindowMs,
+  });
+  broker.bedBatcher = bedBatcher;
   const authenticate = createAuthMiddleware(db, jwtSecret);
 
   const app = express();
@@ -224,6 +230,18 @@ export function createHmsApp(options = {}) {
   });
   app.use('/api/admin', createAdminRouter(db, authenticate, uploadDir, broker, upload));
   app.use('/api/department-admin', createDepartmentAdminRouter(db, broker, authenticate));
+  app.use('/api/teleconsult', createTeleconsultRouter(db, broker, authenticate, jwtSecret));
+
+  if (options.enableNoShowTimer !== false) {
+    const noShowTimer = setInterval(() => {
+      try {
+        markTeleconsultNoShows(db, broker);
+      } catch {
+        // Keep server resilient if no-show check hits a transient lock
+      }
+    }, Number(options.noShowIntervalMs || 60000));
+    noShowTimer.unref?.();
+  }
 
   const distDir = path.join(__dirname, 'dist');
   const publicDir = path.join(__dirname, 'public');
@@ -238,7 +256,7 @@ export function createHmsApp(options = {}) {
 
   app.use(errorHandler);
   const attachWebSocket = (httpServer) => attachWebSocketServer(httpServer, db, jwtSecret, broker);
-  return { app, db, broker, attachWebSocket };
+  return { app, db, broker, bedBatcher, attachWebSocket };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

@@ -10,7 +10,7 @@ interface PasswordStrengthMeterProps {
 }
 
 const SCORE_BAR_COLORS: Record<number, string> = {
-  0: 'bg-slate-200',
+  0: 'bg-slate-200 dark:bg-slate-700',
   1: 'bg-rose-500',
   2: 'bg-amber-500',
   3: 'bg-blue-500',
@@ -18,11 +18,11 @@ const SCORE_BAR_COLORS: Record<number, string> = {
 };
 
 const SCORE_TEXT_COLORS: Record<number, string> = {
-  0: 'text-slate-500',
-  1: 'text-rose-700',
-  2: 'text-amber-700',
-  3: 'text-blue-700',
-  4: 'text-emerald-700',
+  0: 'text-slate-500 dark:text-slate-400',
+  1: 'text-rose-700 dark:text-rose-400',
+  2: 'text-amber-700 dark:text-amber-400',
+  3: 'text-blue-700 dark:text-blue-400',
+  4: 'text-emerald-700 dark:text-emerald-400',
 };
 
 export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
@@ -43,13 +43,13 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
 
   return (
     <div
-      className={`rounded-xl border border-slate-200 bg-slate-50/80 ${
+      className={`rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-800/70 ${
         compact ? 'p-2.5 space-y-1.5' : 'p-3 space-y-2'
       }`}
       data-testid="password-strength-meter"
     >
       <div className="flex items-center justify-between text-[11px]">
-        <span className="font-semibold text-slate-600">Password Strength</span>
+        <span className="font-semibold text-slate-600 dark:text-slate-300">Password Strength</span>
         <span
           className={`font-bold ${SCORE_TEXT_COLORS[evalResult.score]}`}
           data-testid="password-strength-label"
@@ -73,7 +73,7 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
             <div
               key={segment}
               className={`h-1.5 rounded-full transition-colors duration-200 ${
-                active ? SCORE_BAR_COLORS[evalResult.score] : 'bg-slate-200'
+                active ? SCORE_BAR_COLORS[evalResult.score] : 'bg-slate-200 dark:bg-slate-700'
               }`}
             />
           );
@@ -84,18 +84,18 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
         <div
           className={`flex items-center gap-1.5 font-medium ${
             evalResult.hasMinLength
-              ? 'text-emerald-700'
+              ? 'text-emerald-700 dark:text-emerald-400'
               : hasTyped
-              ? 'text-rose-600'
-              : 'text-slate-500'
+              ? 'text-rose-600 dark:text-rose-400'
+              : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           {evalResult.hasMinLength ? (
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           ) : hasTyped ? (
-            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500 dark:text-rose-400" />
           ) : (
-            <Circle className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <Circle className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
           )}
           <span>At least 8 characters</span>
         </div>
@@ -103,18 +103,18 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
         <div
           className={`flex items-center gap-1.5 font-medium ${
             evalResult.hasNumber
-              ? 'text-emerald-700'
+              ? 'text-emerald-700 dark:text-emerald-400'
               : hasTyped
-              ? 'text-rose-600'
-              : 'text-slate-500'
+              ? 'text-rose-600 dark:text-rose-400'
+              : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           {evalResult.hasNumber ? (
-            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           ) : hasTyped ? (
-            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500 dark:text-rose-400" />
           ) : (
-            <Circle className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <Circle className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
           )}
           <span>Contains at least 1 number</span>
         </div>
@@ -123,27 +123,27 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
           <>
             <div
               className={`flex items-center gap-1.5 ${
-                evalResult.hasMixedCase ? 'text-emerald-700 font-medium' : 'text-slate-500'
+                evalResult.hasMixedCase ? 'text-emerald-700 dark:text-emerald-400 font-medium' : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               {evalResult.hasMixedCase ? (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               ) : (
-                <Circle className="w-3.5 h-3.5 shrink-0 text-slate-300" />
+                <Circle className="w-3.5 h-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
               )}
               <span>Upper &amp; lowercase (recommended)</span>
             </div>
             <div
               className={`flex items-center gap-1.5 ${
                 evalResult.hasSpecial || evalResult.hasExtendedLength
-                  ? 'text-emerald-700 font-medium'
-                  : 'text-slate-500'
+                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                  : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               {evalResult.hasSpecial || evalResult.hasExtendedLength ? (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               ) : (
-                <Circle className="w-3.5 h-3.5 shrink-0 text-slate-300" />
+                <Circle className="w-3.5 h-3.5 shrink-0 text-slate-300 dark:text-slate-600" />
               )}
               <span>Symbol or 12+ chars (recommended)</span>
             </div>
@@ -155,7 +155,7 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
         <p
           role="status"
           aria-live="polite"
-          className="text-[11px] font-semibold text-rose-600 flex items-center gap-1"
+          className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1"
           data-testid="password-validation-error"
         >
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -167,7 +167,7 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
         <p
           role="status"
           aria-live="polite"
-          className="text-[11px] font-semibold text-amber-700 flex items-center gap-1"
+          className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1"
         >
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>New password must be different from your current password.</span>
@@ -179,18 +179,18 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({
           role="status"
           aria-live="polite"
           className={`text-[11px] font-semibold flex items-center gap-1 ${
-            passwordsMatch ? 'text-emerald-700' : 'text-rose-600'
+            passwordsMatch ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
           }`}
           data-testid="password-match-status"
         >
           {passwordsMatch ? (
             <>
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <span>Passwords match</span>
             </>
           ) : (
             <>
-              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500" />
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-500 dark:text-rose-400" />
               <span>Passwords do not match</span>
             </>
           )}

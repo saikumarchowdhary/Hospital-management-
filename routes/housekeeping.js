@@ -98,7 +98,26 @@ export function createHousekeepingRouter(db, broker, authenticate) {
       );
       db.run('UPDATE housekeeping_tasks SET status = ?, updated_at = datetime(\'now\') WHERE id = ?', [nextStatus, task.id]);
       if (didPass && task.bed_id) {
+        const prevBed = db.get('SELECT b.status, b.bed_code, r.room_number, r.ward_id, w.name as ward_name FROM beds b JOIN rooms r ON r.id = b.room_id JOIN wards w ON w.id = r.ward_id WHERE b.id = ?', [task.bed_id]);
         db.run('UPDATE beds SET status = \'Available\', updated_at = datetime(\'now\') WHERE id = ?', [task.bed_id]);
+        db.run(
+          `INSERT INTO workflow_history (entity_type, entity_id, from_status, to_status, actor_id, notes)
+           VALUES ('bed', ?, ?, 'Available', ?, ?)`,
+          [task.bed_id, prevBed?.status || 'Cleaning', req.user.id, `Housekeeping inspection passed (${task.task_ref})`]
+        );
+        db.run('UPDATE room_control_states SET janitorial_requested = 0, janitorial_task_id = NULL, updated_at = datetime(\'now\') WHERE bed_id = ?', [task.bed_id]);
+        if (broker?.bedBatcher && prevBed && prevBed.status !== 'Available') {
+          broker.bedBatcher.enqueue({
+            bedId: task.bed_id,
+            bedCode: prevBed.bed_code,
+            wardId: prevBed.ward_id,
+            wardName: prevBed.ward_name,
+            roomNumber: prevBed.room_number,
+            previousStatus: prevBed.status,
+            status: 'Available',
+            actorName: req.user?.full_name || null,
+          });
+        }
       }
       validateAndRecordTransition(db, broker, {
         entityType: 'housekeeping',
@@ -107,12 +126,7 @@ export function createHousekeepingRouter(db, broker, authenticate) {
         toStatus: nextStatus,
         actor: req.user,
         notes: didPass ? 'Inspection passed; bed marked Available' : `Inspection failed: ${checklist_notes}`,
-        notify: didPass && task.bed_id ? {
-          roles: ['nurse', 'case_manager', 'admin'],
-          title: 'Bed Ready for Admission',
-          message: `Housekeeping inspection passed for ${task.task_ref}. Bed is now Available.`,
-          eventType: 'bed:released'
-        } : null
+        notify: null
       });
     })();
 

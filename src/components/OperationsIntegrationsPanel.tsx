@@ -52,22 +52,22 @@ export const OperationsIntegrationsPanel: React.FC<Props> = ({ userRole, onNotif
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-slate-900">Hospital Operations, HR & Live Integrations</h2>
-        <p className="text-sm text-slate-500 mt-1">Verified credential readiness, sandbox notification testing, HR staff roster, and hospital announcements.</p>
+        <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Hospital Operations, HR & Live Integrations</h2>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Verified credential readiness, sandbox notification testing, HR staff roster, and hospital announcements.</p>
       </div>
 
       {integrations?.status && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
             <div className="flex items-center space-x-2">
-              <PlugZap className="w-4 h-4 text-blue-600" />
-              <h3 className="font-bold text-slate-900 text-sm">Third-Party Integration Readiness</h3>
+              <PlugZap className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">Third-Party Integration Readiness</h3>
             </div>
             <div className="space-y-2">
               {Object.entries(integrations.status).map(([key, val]: [string, any]) => (
-                <div key={key} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl text-xs">
-                  <span className="font-semibold text-slate-800">{key}</span>
-                  <span className={`font-mono font-bold ${val.status === 'CONFIGURED' ? 'text-emerald-700' : 'text-amber-700'}`}>
+                <div key={key} className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs">
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">{key}</span>
+                  <span className={`font-mono font-bold ${val.status === 'CONFIGURED' ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
                     {val.status} {val.sandboxSupported ? '(Sandbox Ready)' : ''}
                   </span>
                 </div>
@@ -75,20 +75,20 @@ export const OperationsIntegrationsPanel: React.FC<Props> = ({ userRole, onNotif
             </div>
           </div>
 
-          <form onSubmit={handleSandboxSend} className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
+          <form onSubmit={handleSandboxSend} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
             <div className="flex items-center space-x-2">
-              <Send className="w-4 h-4 text-indigo-600" />
-              <h3 className="font-bold text-slate-900 text-sm">Sandbox Notification Delivery Test</h3>
+              <Send className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">Sandbox Notification Delivery Test</h3>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <select value={notifyForm.channel} onChange={(e) => setNotifyForm({ ...notifyForm, channel: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl text-xs font-semibold">
+              <select value={notifyForm.channel} onChange={(e) => setNotifyForm({ ...notifyForm, channel: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-xs font-semibold">
                 <option value="sms">SMS (Twilio Sandbox)</option>
                 <option value="email">Email (SMTP/SendGrid Sandbox)</option>
                 <option value="whatsapp">WhatsApp (Meta Sandbox)</option>
               </select>
-              <input required placeholder="Phone or Email" value={notifyForm.recipient} onChange={(e) => setNotifyForm({ ...notifyForm, recipient: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl text-xs" />
+              <input required placeholder="Phone or Email" value={notifyForm.recipient} onChange={(e) => setNotifyForm({ ...notifyForm, recipient: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs" />
             </div>
-            <textarea required rows={3} value={notifyForm.message} onChange={(e) => setNotifyForm({ ...notifyForm, message: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl text-xs" />
+            <textarea required rows={3} value={notifyForm.message} onChange={(e) => setNotifyForm({ ...notifyForm, message: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-xs" />
             <button type="submit" className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl">
               Dispatch Sandbox Message
             </button>
@@ -97,35 +97,35 @@ export const OperationsIntegrationsPanel: React.FC<Props> = ({ userRole, onNotif
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
           <div className="flex items-center space-x-2">
-            <Megaphone className="w-4 h-4 text-blue-600" />
-            <h3 className="font-bold text-slate-900 text-sm">Hospital Announcements</h3>
+            <Megaphone className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">Hospital Announcements</h3>
           </div>
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {announcements.map((a) => (
-              <div key={a.id} className="p-3 bg-slate-50 rounded-xl text-xs">
-                <div className="font-semibold text-slate-900">{a.title}</div>
-                <div className="text-slate-600 mt-1">{a.body}</div>
+              <div key={a.id} className="p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs">
+                <div className="font-semibold text-slate-900 dark:text-slate-100">{a.title}</div>
+                <div className="text-slate-600 dark:text-slate-300 mt-1">{a.body}</div>
               </div>
             ))}
           </div>
         </div>
 
         {employees.length > 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
             <div className="flex items-center space-x-2">
-              <Briefcase className="w-4 h-4 text-indigo-600" />
-              <h3 className="font-bold text-slate-900 text-sm">HR Employee Roster</h3>
+              <Briefcase className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm">HR Employee Roster</h3>
             </div>
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {employees.slice(0, 12).map((emp) => (
-                <div key={emp.id} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl text-xs">
+                <div key={emp.id} className="flex items-center justify-between p-2.5 bg-slate-50 dark:bg-slate-800/70 rounded-xl text-xs">
                   <div>
-                    <div className="font-semibold text-slate-900">{emp.full_name}</div>
-                    <div className="text-slate-500">{emp.employee_code} · {emp.designation}</div>
+                    <div className="font-semibold text-slate-900 dark:text-slate-100">{emp.full_name}</div>
+                    <div className="text-slate-500 dark:text-slate-400">{emp.employee_code} · {emp.designation}</div>
                   </div>
-                  <span className="font-semibold text-slate-700">{emp.role_name}</span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">{emp.role_name}</span>
                 </div>
               ))}
             </div>

@@ -1,6 +1,6 @@
 import { createDatabase } from '../db/database.js';
 import { runMigrations } from '../db/migrations.js';
-import { DEMO_USERS, seedDatabase } from '../db/seed.js';
+import { seedDatabase } from '../db/seed.js';
 import { CLINICAL_DEPARTMENT_DOCTORS, seedClinicalDepartmentDoctors } from '../db/seed_doctors.js';
 
 export function runSeedAuth(dbPath = './data/hms.db') {

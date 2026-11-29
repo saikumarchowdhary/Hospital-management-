@@ -530,13 +530,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const PORTAL_CARDS: Array<{ id: LoginPortalType; title: string; subtitle: string; icon: any; accent: string }> = [
-    { id: 'patient', title: 'Patient / Candidate', subtitle: 'EHR & Careers', icon: User, accent: 'text-cyan-700 bg-cyan-50 border-cyan-200' },
-    { id: 'staff', title: 'Hospital Staff', subtitle: 'Doctors & Clinical Ops', icon: Stethoscope, accent: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
-    { id: 'hr', title: 'HR Login', subtitle: 'Workforce & Hiring', icon: Briefcase, accent: 'text-blue-700 bg-blue-50 border-blue-200' },
-    { id: 'department_admin', title: 'Department Admin', subtitle: 'Scoped Dept Operations', icon: Building2, accent: 'text-indigo-700 bg-indigo-50 border-indigo-200' },
-    { id: 'admin', title: 'Admin', subtitle: 'System Admin & RBAC', icon: Shield, accent: 'text-slate-900 bg-slate-100 border-slate-300' },
-    { id: 'publisher', title: 'Publisher', subtitle: 'Notices & Campaigns', icon: Megaphone, accent: 'text-purple-700 bg-purple-50 border-purple-200' },
-    { id: 'approver', title: 'Approver', subtitle: 'Compliance Sign-off', icon: ClipboardCheck, accent: 'text-amber-700 bg-amber-50 border-amber-200' },
+    { id: 'patient', title: 'Patient / Candidate', subtitle: 'EHR & Careers', icon: User, accent: 'text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200 dark:border-cyan-800' },
+    { id: 'staff', title: 'Hospital Staff', subtitle: 'Doctors & Clinical Ops', icon: Stethoscope, accent: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800' },
+    { id: 'hr', title: 'HR Login', subtitle: 'Workforce & Hiring', icon: Briefcase, accent: 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800' },
+    { id: 'department_admin', title: 'Department Admin', subtitle: 'Scoped Dept Operations', icon: Building2, accent: 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800' },
+    { id: 'admin', title: 'Admin', subtitle: 'System Admin & RBAC', icon: Shield, accent: 'text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700' },
+    { id: 'publisher', title: 'Publisher', subtitle: 'Notices & Campaigns', icon: Megaphone, accent: 'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800' },
+    { id: 'approver', title: 'Approver', subtitle: 'Compliance Sign-off', icon: ClipboardCheck, accent: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800' },
   ];
 
   const portalHeading =
@@ -585,11 +585,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       : 'Email, phone (+91...), or Patient ID';
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-6 border border-slate-100 space-y-4 my-8 max-h-[94vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-slate-900/60 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-2xl w-full p-6 border border-slate-100 dark:border-slate-800 space-y-4 my-8 max-h-[94vh] overflow-y-auto text-slate-900 dark:text-slate-100">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="font-bold text-lg text-slate-900">
+            <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100">
               {needsSetup
                 ? 'Initial Hospital Administrator Setup'
                 : tab === 'login'
@@ -598,21 +598,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 ? 'Create Account'
                 : 'Reset Password'}
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               {needsSetup
                 ? 'Create the first Administrator account to initialize your hospital instance'
                 : 'Department-aware hospital authentication & role-protected portal access'}
             </p>
           </div>
           {canClose && (
-            <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600" aria-label="Close">
+            <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" aria-label="Close">
               <X className="w-5 h-5" />
             </button>
           )}
         </div>
 
         {!needsSetup && (
-          <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+          <div className="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
             <button
               type="button"
               data-testid="tab-signin"
@@ -622,7 +622,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setSuccessMsg(null);
               }}
               className={`py-2 rounded-lg text-xs font-semibold ${
-                tab === 'login' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
+                tab === 'login' ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               Sign In
@@ -641,7 +641,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setSuccessMsg(null);
               }}
               className={`py-2 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
-                tab === 'register' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
+                tab === 'register' ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               <UserPlus className="w-3.5 h-3.5" /> Create Account
@@ -650,13 +650,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         )}
 
         {errorMsg && (
-          <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2">
+          <div role="alert" className="p-3 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 rounded-xl text-xs text-rose-800 dark:text-rose-300 flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
           </div>
         )}
         {successMsg && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2">
+          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs text-emerald-800 dark:text-emerald-300 flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{successMsg}</span>
           </div>
@@ -669,7 +669,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               value={setupForm.full_name}
               onChange={(e) => setSetupForm({ ...setupForm, full_name: e.target.value })}
               placeholder="Administrator Full Name"
-              className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
             />
             <input
               required
@@ -677,13 +677,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               value={setupForm.email}
               onChange={(e) => setSetupForm({ ...setupForm, email: e.target.value })}
               placeholder="Administrator Email"
-              className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
             />
             <input
               value={setupForm.mobile}
               onChange={(e) => setSetupForm({ ...setupForm, mobile: e.target.value })}
               placeholder="Mobile Number (optional)"
-              className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+              className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="relative">
@@ -695,9 +695,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onChange={(e) => setSetupForm({ ...setupForm, password: e.target.value })}
                   placeholder="Password (8+ chars, 1 number)"
                   aria-invalid={setupForm.password.length > 0 && !evaluatePasswordStrength(setupForm.password).meetsRequirements}
-                  className="w-full pl-3.5 pr-9 py-2.5 bg-slate-100 rounded-xl text-sm"
+                  className="w-full pl-3.5 pr-9 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                 />
-                <button type="button" onClick={() => setShowSetupPass(!showSetupPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <button type="button" onClick={() => setShowSetupPass(!showSetupPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                   {showSetupPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
@@ -708,7 +708,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 value={setupForm.confirm}
                 onChange={(e) => setSetupForm({ ...setupForm, confirm: e.target.value })}
                 placeholder="Confirm Password"
-                className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+                className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
               />
             </div>
             <PasswordStrengthMeter password={setupForm.password} confirmPassword={setupForm.confirm} compact />
@@ -720,7 +720,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <>
             {/* Dedicated Role-Based Login Portals */}
             <div>
-              <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
                 Select Role Login Portal
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -738,15 +738,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       }}
                       className={`p-2.5 rounded-xl border text-left transition-all ${
                         active
-                          ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/20'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-blue-600 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-600/20'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-800'
                       }`}
                     >
                       <div className={`w-7 h-7 rounded-lg flex items-center justify-center mb-1.5 border ${card.accent}`}>
                         <Icon className="w-3.5 h-3.5" />
                       </div>
-                      <div className="font-bold text-xs text-slate-900 leading-tight">{card.title}</div>
-                      <div className="text-[10px] text-slate-500 mt-0.5 leading-tight">{card.subtitle}</div>
+                      <div className="font-bold text-xs text-slate-900 dark:text-slate-100 leading-tight">{card.title}</div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">{card.subtitle}</div>
                     </button>
                   );
                 })}
@@ -754,12 +754,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             {portal === 'patient' && (
-              <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-xl border border-slate-200 text-xs">
+              <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800/70 p-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs">
                 <button
                   type="button"
                   onClick={() => setPatientSubRole('patient')}
                   className={`flex-1 py-1.5 rounded-lg font-semibold ${
-                    patientSubRole === 'patient' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
+                    patientSubRole === 'patient' ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   Patient Account
@@ -768,7 +768,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="button"
                   onClick={() => setPatientSubRole('candidate')}
                   className={`flex-1 py-1.5 rounded-lg font-semibold ${
-                    patientSubRole === 'candidate' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-600'
+                    patientSubRole === 'candidate' ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'
                   }`}
                 >
                   Job Applicant / Candidate
@@ -777,8 +777,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
 
             {portal === 'hr_publisher' && (
-              <div className="p-2.5 bg-indigo-50/60 border border-indigo-200 rounded-xl space-y-1.5">
-                <p className="text-[11px] font-semibold text-indigo-900">Select HR / Publisher Role:</p>
+              <div className="p-2.5 bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-1.5">
+                <p className="text-[11px] font-semibold text-indigo-900 dark:text-indigo-200">Select HR / Publisher Role:</p>
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { id: 'hr', label: 'HR / Hiring Team', icon: Briefcase },
@@ -799,7 +799,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold border transition-all ${
                           active
                             ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                            : 'bg-white text-slate-700 border-slate-200 hover:bg-indigo-50'
+                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
                         }`}
                       >
                         <SubIcon className="w-3.5 h-3.5" />
@@ -812,7 +812,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             )}
 
             {(portal === 'admin' || portal === 'department_admin') && (
-              <div className="p-2.5 bg-slate-900 text-white rounded-xl flex items-center gap-2.5 text-xs">
+              <div className="p-2.5 bg-slate-900 dark:bg-slate-800 text-white rounded-xl flex items-center gap-2.5 text-xs">
                 <Lock className="w-4 h-4 text-amber-400 shrink-0" />
                 <span>
                   {portal === 'department_admin'
@@ -824,7 +824,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <form onSubmit={submitLogin} className="space-y-3">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                   {identifierLabel}
                 </label>
                 <input
@@ -833,11 +833,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={loginId}
                   onChange={(e) => setLoginId(e.target.value)}
                   placeholder={identifierPlaceholder}
-                  className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                   {portal === 'admin'
                     ? 'Admin Password'
                     : portal === 'department_admin'
@@ -857,20 +857,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         ? 'Enter Department Admin Password'
                         : 'Enter your password'
                     }
-                    className="w-full pl-3.5 pr-10 py-2.5 bg-slate-100 rounded-xl text-sm"
+                    className="w-full pl-3.5 pr-10 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                   />
                   <button
                     type="button"
                     onClick={() => setShowLoginPass(!showLoginPass)}
                     aria-label={showLoginPass ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-700"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                   >
                     {showLoginPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <label className="flex items-center gap-2 text-slate-600 cursor-pointer">
+                <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
                   <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
                   Remember Me
                 </label>
@@ -881,7 +881,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setErrorMsg(null);
                     setSuccessMsg(null);
                   }}
-                  className="text-blue-600 font-semibold hover:underline"
+                  className="text-blue-600 dark:text-blue-400 font-semibold hover:underline"
                 >
                   Forgot Password?
                 </button>
@@ -891,7 +891,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="submit"
                 className={`w-full py-2.5 font-semibold text-sm rounded-xl text-white flex items-center justify-center gap-2 ${
                   portal === 'admin'
-                    ? 'bg-slate-900 hover:bg-slate-800'
+                    ? 'bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600'
                     : portal === 'department_admin'
                     ? 'bg-indigo-600 hover:bg-indigo-700'
                     : portal === 'hr' || portal === 'publisher' || portal === 'approver' || portal === 'hr_publisher'
@@ -911,8 +911,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </form>
 
             {demoAccounts.length > 0 && (
-              <div className="pt-3 border-t border-slate-100">
-                <p className="text-[11px] font-semibold text-slate-500 mb-2">Quick Portal Sign-In (Staging/Demo Mode)</p>
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">Quick Portal Sign-In (Staging/Demo Mode)</p>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto">
                   {demoAccounts.slice(0, 20).map((acc) => (
                     <button
@@ -931,10 +931,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           setErrorMsg(err.message || 'Demo login failed.');
                         }
                       }}
-                      className="p-2 text-left bg-slate-50 hover:bg-blue-50 border border-slate-200 rounded-xl text-[11px]"
+                      className="p-2 text-left bg-slate-50 dark:bg-slate-800/70 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px]"
                     >
-                      <div className="font-bold text-slate-900 truncate">{acc.label}</div>
-                      <div className="text-slate-500 truncate">{acc.name}</div>
+                      <div className="font-bold text-slate-900 dark:text-slate-100 truncate">{acc.label}</div>
+                      <div className="text-slate-500 dark:text-slate-400 truncate">{acc.name}</div>
                     </button>
                   ))}
                 </div>
@@ -944,8 +944,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         ) : tab === 'forgot' ? (
           <div className="space-y-4">
             <form onSubmit={submitForgot} className="space-y-3">
-              <div className="flex items-center gap-2 text-xs text-slate-600">
-                <KeyRound className="w-4 h-4 text-blue-600" />
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                <KeyRound className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 <span>Enter your registered email to receive password reset instructions.</span>
               </div>
               <input
@@ -954,20 +954,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 value={forgotEmail}
                 onChange={(e) => setForgotEmail(e.target.value)}
                 placeholder="Account email"
-                className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+                className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
               />
-              <button type="submit" className="w-full py-2.5 bg-blue-600 text-white rounded-xl text-xs font-semibold">
+              <button type="submit" className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold">
                 Send Reset Instructions
               </button>
             </form>
             {forgotStage2 && (
-              <form onSubmit={submitReset} className="space-y-3 pt-3 border-t border-slate-100">
+              <form onSubmit={submitReset} className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <input
                   required
                   value={resetCode}
                   onChange={(e) => setResetCode(e.target.value)}
                   placeholder="6-digit Reset Code"
-                  className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                 />
                 <div className="relative">
                   <input
@@ -978,26 +978,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onChange={(e) => setResetNewPass(e.target.value)}
                     placeholder="New Password (8+ chars, 1 number)"
                     aria-invalid={resetNewPass.length > 0 && !evaluatePasswordStrength(resetNewPass).meetsRequirements}
-                    className="w-full pl-3.5 pr-10 py-2.5 bg-slate-100 rounded-xl text-sm"
+                    className="w-full pl-3.5 pr-10 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                   />
-                  <button type="button" onClick={() => setShowResetPass(!showResetPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                  <button type="button" onClick={() => setShowResetPass(!showResetPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                     {showResetPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
                 <PasswordStrengthMeter password={resetNewPass} compact />
-                <button type="submit" className="w-full py-2.5 bg-emerald-600 text-white rounded-xl text-xs font-semibold">
+                <button type="submit" className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold">
                   Update Password
                 </button>
               </form>
             )}
-            <button type="button" onClick={() => setTab('login')} className="text-xs font-semibold text-blue-600">
+            <button type="button" onClick={() => setTab('login')} className="text-xs font-semibold text-blue-600 dark:text-blue-400">
               Back to Sign In
             </button>
           </div>
         ) : (
           <form onSubmit={submitRegister} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">I am a...</label>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">I am a...</label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {[
                   { id: 'patient', label: 'Patient' },
@@ -1018,7 +1018,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-all ${
                       accountType === opt.id
                         ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
                     {opt.label}
@@ -1026,7 +1026,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 ))}
               </div>
               {(accountType === 'admin' || accountType === 'department_admin') && (
-                <p className="text-[11px] text-slate-500 mt-1.5">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
                   {accountType === 'admin'
                     ? 'Admin account creation requires the Admin Role Passcode.'
                     : 'Department Admin account creation requires a department selection and the Department Admin Role Passcode.'}
@@ -1047,7 +1047,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         ? 'Department Admin Full Name *'
                         : 'Full Legal Name'
                     }
-                    className="sm:col-span-2 w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+                    className="sm:col-span-2 w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                   />
                   <input
                     required
@@ -1059,23 +1059,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         ? 'Work Email'
                         : 'Email Address'
                     }
-                    className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+                    className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                   />
                   <input
                     required
                     value={reg.mobile}
                     onChange={(e) => setReg({ ...reg, mobile: e.target.value })}
                     placeholder="Mobile Number (+1-555-0199)"
-                    className="w-full px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+                    className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                   />
                 </div>
 
-                <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+                <div className="p-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600 font-medium flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600" /> Optional Email Verification (OTP)
+                    <span className="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Optional Email Verification (OTP)
                     </span>
-                    <button type="button" onClick={sendOtp} className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg font-semibold text-blue-700">
+                    <button type="button" onClick={sendOtp} className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-blue-700 dark:text-blue-400">
                       Send Code
                     </button>
                   </div>
@@ -1085,20 +1085,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value)}
                         placeholder="6-digit code"
-                        className="flex-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs"
+                        className="flex-1 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                       />
                       <button type="button" onClick={verifyOtp} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold">
                         Verify
                       </button>
                     </div>
                   )}
-                  {otpHint && <div className={`text-[11px] font-medium ${otpVerified ? 'text-emerald-700' : 'text-slate-600'}`}>{otpHint}</div>}
+                  {otpHint && <div className={`text-[11px] font-medium ${otpVerified ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400'}`}>{otpHint}</div>}
                 </div>
 
                 {accountType === 'patient' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input type="date" value={reg.dob} onChange={(e) => setReg({ ...reg, dob: e.target.value })} className="px-3.5 py-2 bg-slate-100 rounded-xl text-xs" />
-                    <select value={reg.gender} onChange={(e) => setReg({ ...reg, gender: e.target.value })} className="px-3.5 py-2 bg-slate-100 rounded-xl text-xs">
+                    <input type="date" value={reg.dob} onChange={(e) => setReg({ ...reg, dob: e.target.value })} className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-xs" />
+                    <select value={reg.gender} onChange={(e) => setReg({ ...reg, gender: e.target.value })} className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl text-xs">
                       <option value="Female">Female</option>
                       <option value="Male">Male</option>
                       <option value="Other">Other</option>
@@ -1107,50 +1107,50 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={reg.address}
                       onChange={(e) => setReg({ ...reg, address: e.target.value })}
                       placeholder="Residential Address"
-                      className="sm:col-span-2 px-3.5 py-2 bg-slate-100 rounded-xl text-xs"
+                      className="sm:col-span-2 px-3.5 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs"
                     />
                     <input
                       value={reg.emergency_contact_name}
                       onChange={(e) => setReg({ ...reg, emergency_contact_name: e.target.value })}
                       placeholder="Emergency Contact Name"
-                      className="px-3.5 py-2 bg-slate-100 rounded-xl text-xs"
+                      className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs"
                     />
                     <input
                       value={reg.emergency_contact_phone}
                       onChange={(e) => setReg({ ...reg, emergency_contact_phone: e.target.value })}
                       placeholder="Emergency Contact Phone"
-                      className="px-3.5 py-2 bg-slate-100 rounded-xl text-xs"
+                      className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs"
                     />
                   </div>
                 )}
 
                 {accountType === 'doctor' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700">
                     <input
                       required
                       value={reg.medical_registration_number}
                       onChange={(e) => setReg({ ...reg, medical_registration_number: e.target.value })}
                       placeholder="Medical Registration Number *"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
                     <input
                       required
                       value={reg.medical_council}
                       onChange={(e) => setReg({ ...reg, medical_council: e.target.value })}
                       placeholder="Medical Council *"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
-                    <select value={reg.branch_id} onChange={(e) => setReg({ ...reg, branch_id: e.target.value })} className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                    <select value={reg.branch_id} onChange={(e) => setReg({ ...reg, branch_id: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-lg text-xs">
                       {regMeta.branches.map((b) => (
                         <option key={b.id} value={b.id}>{b.name}</option>
                       ))}
                     </select>
-                    <select value={reg.department_id} onChange={(e) => setReg({ ...reg, department_id: e.target.value })} className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                    <select value={reg.department_id} onChange={(e) => setReg({ ...reg, department_id: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-lg text-xs">
                       {regMeta.departments.map((d) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
                     </select>
-                    <select value={reg.specialty_id} onChange={(e) => setReg({ ...reg, specialty_id: e.target.value })} className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                    <select value={reg.specialty_id} onChange={(e) => setReg({ ...reg, specialty_id: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-lg text-xs">
                       {regMeta.specialties.map((s) => (
                         <option key={s.id} value={s.id}>{s.name}</option>
                       ))}
@@ -1160,7 +1160,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={reg.qualification}
                       onChange={(e) => setReg({ ...reg, qualification: e.target.value })}
                       placeholder="Qualifications (e.g. MBBS, MD) *"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
                     <input
                       type="number"
@@ -1168,7 +1168,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={reg.experience_years}
                       onChange={(e) => setReg({ ...reg, experience_years: e.target.value })}
                       placeholder="Experience (yrs)"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
                     <input
                       type="number"
@@ -1176,13 +1176,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={reg.consultation_fee}
                       onChange={(e) => setReg({ ...reg, consultation_fee: e.target.value })}
                       placeholder="Consultation Fee ($)"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
-                    <label className="text-[11px] text-slate-600">
+                    <label className="text-[11px] text-slate-600 dark:text-slate-300">
                       Photo (Optional)
                       <input type="file" accept="image/png,image/jpeg" onChange={(e) => setPhotoFile(e.target.files?.[0] || null)} className="mt-1 block w-full text-[11px]" />
                     </label>
-                    <label className="text-[11px] text-slate-600">
+                    <label className="text-[11px] text-slate-600 dark:text-slate-300">
                       Medical Licence (PDF/Image)
                       <input type="file" accept=".pdf,image/png,image/jpeg" onChange={(e) => setLicenceFile(e.target.files?.[0] || null)} className="mt-1 block w-full text-[11px]" />
                     </label>
@@ -1190,18 +1190,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 )}
 
                 {accountType === 'staff' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                    <select value={reg.requested_role} onChange={(e) => setReg({ ...reg, requested_role: e.target.value })} className="sm:col-span-2 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700">
+                    <select value={reg.requested_role} onChange={(e) => setReg({ ...reg, requested_role: e.target.value })} className="sm:col-span-2 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-lg text-xs font-semibold">
                       {regMeta.staffRoles.map((r) => (
                         <option key={r.code} value={r.code}>{r.name}</option>
                       ))}
                     </select>
-                    <select value={reg.branch_id} onChange={(e) => setReg({ ...reg, branch_id: e.target.value })} className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                    <select value={reg.branch_id} onChange={(e) => setReg({ ...reg, branch_id: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-lg text-xs">
                       {regMeta.branches.map((b) => (
                         <option key={b.id} value={b.id}>{b.name}</option>
                       ))}
                     </select>
-                    <select value={reg.department_id} onChange={(e) => setReg({ ...reg, department_id: e.target.value })} className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs">
+                    <select value={reg.department_id} onChange={(e) => setReg({ ...reg, department_id: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-lg text-xs">
                       {regMeta.departments.map((d) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
@@ -1210,15 +1210,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={reg.employee_id}
                       onChange={(e) => setReg({ ...reg, employee_id: e.target.value })}
                       placeholder="Employee / Badge ID"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
                     <input
                       value={reg.qualification}
                       onChange={(e) => setReg({ ...reg, qualification: e.target.value })}
                       placeholder="Qualification"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
-                    <label className="sm:col-span-2 text-[11px] text-slate-600">
+                    <label className="sm:col-span-2 text-[11px] text-slate-600 dark:text-slate-300">
                       ID / Credential Upload (Optional)
                       <input type="file" accept=".pdf,image/*" onChange={(e) => setStaffDocFile(e.target.files?.[0] || null)} className="mt-1 block w-full text-[11px]" />
                     </label>
@@ -1226,16 +1226,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 )}
 
                 {(accountType === 'admin' || accountType === 'department_admin') && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700">
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                         {accountType === 'department_admin' ? 'Assigned Department *' : 'Department'}
                       </label>
                       <select
                         required={accountType === 'department_admin'}
                         value={reg.department_id}
                         onChange={(e) => setReg({ ...reg, department_id: e.target.value })}
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-lg text-xs"
                       >
                         {regMeta.departments.map((d) => (
                           <option key={d.id} value={d.id}>{d.name}</option>
@@ -1246,7 +1246,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       value={reg.employee_id}
                       onChange={(e) => setReg({ ...reg, employee_id: e.target.value })}
                       placeholder="Employee ID (optional)"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
                     <input
                       value={reg.designation}
@@ -1256,10 +1256,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           ? 'Designation (e.g. System Administrator)'
                           : 'Designation (e.g. Department Administrator)'
                       }
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                      className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                     />
                     <div className="sm:col-span-2">
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                         {accountType === 'admin' ? 'Admin Role Passcode *' : 'Department Admin Role Passcode *'}
                       </label>
                       <div className="relative">
@@ -1273,13 +1273,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               ? 'Enter Admin Role Passcode'
                               : 'Enter Department Admin Role Passcode'
                           }
-                          className="w-full pl-3 pr-9 py-2 bg-white border border-slate-200 rounded-lg text-xs"
+                          className="w-full pl-3 pr-9 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPasscode(!showPasscode)}
                           aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
                         >
                           {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -1300,9 +1300,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onChange={(e) => setReg({ ...reg, password: e.target.value })}
                   placeholder="Password (8+ chars, 1 number)"
                   aria-invalid={reg.password.length > 0 && !evaluatePasswordStrength(reg.password).meetsRequirements}
-                  className="w-full pl-3.5 pr-9 py-2.5 bg-slate-100 rounded-xl text-sm"
+                  className="w-full pl-3.5 pr-9 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                 />
-                <button type="button" onClick={() => setShowRegPass(!showRegPass)} aria-label={showRegPass ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400">
+                <button type="button" onClick={() => setShowRegPass(!showRegPass)} aria-label={showRegPass ? 'Hide password' : 'Show password'} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                   {showRegPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
@@ -1314,17 +1314,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 onChange={(e) => setReg({ ...reg, confirm: e.target.value })}
                 placeholder="Confirm Password"
                 aria-invalid={reg.confirm.length > 0 && reg.password !== reg.confirm}
-                className="px-3.5 py-2.5 bg-slate-100 rounded-xl text-sm"
+                className="px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
               />
             </div>
 
             <PasswordStrengthMeter password={reg.password} confirmPassword={reg.confirm} />
 
             {accountType === 'patient' && (
-              <label className="flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer">
+              <label className="flex items-start gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer">
                 <input type="checkbox" checked={reg.consent} onChange={(e) => setReg({ ...reg, consent: e.target.checked })} className="mt-0.5" />
                 <span>
-                  {CONSENT_TEXT} <span className="font-mono text-slate-400">({CONSENT_VERSION})</span>
+                  {CONSENT_TEXT} <span className="font-mono text-slate-400 dark:text-slate-500">({CONSENT_VERSION})</span>
                 </span>
               </label>
             )}

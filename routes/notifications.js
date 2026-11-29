@@ -1,13 +1,38 @@
 import express from 'express';
 import { asyncHandler } from '../middleware/errors.js';
+import { requireRole } from '../middleware/roles.js';
+import { WARD_STAFF_ROLES } from '../services/bedNotificationBatcher.js';
 import { getUserNotifications, markAllRead, markNotificationRead } from '../services/notifications.js';
 
 export function createNotificationsRouter(db, broker, authenticate) {
   const router = express.Router();
 
   router.get('/notifications', authenticate, asyncHandler(async (req, res) => {
-    res.json(getUserNotifications(db, req.user));
+    const data = getUserNotifications(db, req.user);
+    const bedBatchStatus = broker?.bedBatcher
+      ? broker.bedBatcher.getStatus()
+      : { pendingCount: 0, windowMs: 300000, windowStartedAt: null, windowEndsAt: null, updates: [] };
+    res.json({
+      ...data,
+      notifications: data.items,
+      bedBatchStatus,
+    });
   }));
+
+  router.post(
+    '/notifications/bed-batch/flush',
+    authenticate,
+    requireRole(...WARD_STAFF_ROLES),
+    asyncHandler(async (req, res) => {
+      const result = broker?.bedBatcher
+        ? broker.bedBatcher.flush({ reason: 'manual', flushedBy: req.user.id })
+        : { flushed: 0, title: null, message: null };
+      const bedBatchStatus = broker?.bedBatcher
+        ? broker.bedBatcher.getStatus()
+        : { pendingCount: 0, windowMs: 300000, windowStartedAt: null, windowEndsAt: null, updates: [] };
+      res.json({ ok: true, result, bedBatchStatus });
+    })
+  );
 
   router.post('/notifications/:id/read', authenticate, asyncHandler(async (req, res) => {
     markNotificationRead(db, Number(req.params.id), req.user.id);

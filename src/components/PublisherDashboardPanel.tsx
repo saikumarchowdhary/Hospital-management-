@@ -216,8 +216,8 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Publisher Communications & Campaigns</h2>
-          <p className="text-sm text-slate-500 mt-1">Draft notices, manage banners & health campaigns, track approvals, and verify audience acknowledgements.</p>
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Publisher Communications & Campaigns</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Draft notices, manage banners & health campaigns, track approvals, and verify audience acknowledgements.</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -236,7 +236,7 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
               });
               setCampModalOpen(true);
             }}
-            className="px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"
+            className="px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" /> New Campaign
           </button>
@@ -264,7 +264,7 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
         </div>
       </div>
 
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200/80 flex items-center gap-1.5 overflow-x-auto">
+      <div className="bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto">
         {[
           { id: 'overview', label: 'Publisher Overview', icon: Megaphone },
           { id: 'notices', label: `Notice Management (${announcements.length})`, icon: CheckCircle2 },
@@ -277,7 +277,7 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
               key={t.id}
               onClick={() => setSubTab(t.id as any)}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${
-                subTab === t.id ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
+                subTab === t.id ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -290,19 +290,19 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
       {subTab === 'overview' && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
           {[
-            { label: 'Draft Notices', val: k.draftNotices ?? 0, cls: 'text-slate-700' },
-            { label: 'Pending Approval', val: (k.pendingNotices ?? 0) + (k.underReviewNotices ?? 0), cls: 'text-amber-700' },
-            { label: 'Approved Notices', val: k.approvedNotices ?? 0, cls: 'text-indigo-700' },
-            { label: 'Published Active', val: k.publishedNotices ?? 0, cls: 'text-emerald-700' },
-            { label: 'Expired / Archived', val: (k.expiredNotices ?? 0) + (k.archivedNotices ?? 0), cls: 'text-slate-500' },
-            { label: 'Rejected Notices', val: k.rejectedNotices ?? 0, cls: 'text-rose-700' },
-            { label: 'Changes Requested', val: k.changesRequestedNotices ?? 0, cls: 'text-amber-700' },
-            { label: 'Active Campaigns', val: k.activeCampaigns ?? 0, cls: 'text-blue-700' },
-            { label: 'Pending Campaigns', val: k.pendingCampaigns ?? 0, cls: 'text-amber-700' },
-            { label: 'Total Acknowledgements', val: k.totalAcknowledgements ?? 0, cls: 'text-emerald-700' },
+            { label: 'Draft Notices', val: k.draftNotices ?? 0, cls: 'text-slate-700 dark:text-slate-200' },
+            { label: 'Pending Approval', val: (k.pendingNotices ?? 0) + (k.underReviewNotices ?? 0), cls: 'text-amber-700 dark:text-amber-400' },
+            { label: 'Approved Notices', val: k.approvedNotices ?? 0, cls: 'text-indigo-700 dark:text-indigo-400' },
+            { label: 'Published Active', val: k.publishedNotices ?? 0, cls: 'text-emerald-700 dark:text-emerald-400' },
+            { label: 'Expired / Archived', val: (k.expiredNotices ?? 0) + (k.archivedNotices ?? 0), cls: 'text-slate-500 dark:text-slate-400' },
+            { label: 'Rejected Notices', val: k.rejectedNotices ?? 0, cls: 'text-rose-700 dark:text-rose-400' },
+            { label: 'Changes Requested', val: k.changesRequestedNotices ?? 0, cls: 'text-amber-700 dark:text-amber-400' },
+            { label: 'Active Campaigns', val: k.activeCampaigns ?? 0, cls: 'text-blue-700 dark:text-blue-400' },
+            { label: 'Pending Campaigns', val: k.pendingCampaigns ?? 0, cls: 'text-amber-700 dark:text-amber-400' },
+            { label: 'Total Acknowledgements', val: k.totalAcknowledgements ?? 0, cls: 'text-emerald-700 dark:text-emerald-400' },
           ].map((c) => (
-            <div key={c.label} className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-              <div className="text-[11px] font-semibold text-slate-500 uppercase">{c.label}</div>
+            <div key={c.label} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">{c.label}</div>
               <div className={`text-2xl font-bold font-mono mt-1.5 ${c.cls}`}>{c.val}</div>
             </div>
           ))}
@@ -310,13 +310,13 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
       )}
 
       {subTab === 'notices' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
           <div className="flex flex-wrap gap-1.5">
             {['all', 'Draft', 'Pending Approval', 'Under Review', 'Changes Requested', 'Approved', 'Published', 'Rejected', 'Archived'].map((st) => (
               <button
                 key={st}
                 onClick={() => setStatusFilter(st)}
-                className={`px-3 py-1 rounded-xl text-xs font-semibold ${statusFilter === st ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600'}`}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold ${statusFilter === st ? 'bg-blue-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'}`}
               >
                 {st === 'all' ? 'All Notices' : st}
               </button>
@@ -325,31 +325,31 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
 
           <div className="space-y-3">
             {filteredNotices.map((a) => (
-              <div key={a.id} className="p-4 bg-slate-50 rounded-xl border border-slate-200/70 space-y-2 text-xs">
+              <div key={a.id} className="p-4 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200/70 dark:border-slate-700 space-y-2 text-xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-bold text-sm text-slate-900">{a.title}</span>
-                      <span className="px-2 py-0.5 rounded bg-white border border-slate-200 font-semibold">{a.category || 'General'}</span>
+                      <span className="font-bold text-sm text-slate-900 dark:text-slate-100">{a.title}</span>
+                      <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold">{a.category || 'General'}</span>
                       <span className={`px-2 py-0.5 rounded font-bold ${
-                        ['Emergency', 'Urgent'].includes(a.priority) ? 'bg-rose-100 text-rose-800' : a.priority === 'High' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700'
+                        ['Emergency', 'Urgent'].includes(a.priority) ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300' : a.priority === 'High' ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                       }`}>{a.priority}</span>
                     </div>
-                    <div className="text-slate-500 mt-0.5">
-                      Audience: <strong>{a.audience || 'all'}</strong> · {a.start_date} to {a.expiry_date} · Views: {a.unique_views_count ?? a.views_count} · Acks: {a.unique_acks_count ?? a.acks_count}
+                    <div className="text-slate-500 dark:text-slate-400 mt-0.5">
+                      Audience: <strong className="text-slate-700 dark:text-slate-200">{a.audience || 'all'}</strong> · {a.start_date} to {a.expiry_date} · Views: {a.unique_views_count ?? a.views_count} · Acks: {a.unique_acks_count ?? a.acks_count}
                     </div>
                   </div>
                   <span className={`font-bold px-2.5 py-1 rounded-full self-start ${
-                    a.status === 'Published' ? 'bg-emerald-100 text-emerald-800' : a.status === 'Rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
+                    a.status === 'Published' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : a.status === 'Rejected' ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                   }`}>{a.status}</span>
                 </div>
-                <p className="text-slate-700">{a.body}</p>
+                <p className="text-slate-700 dark:text-slate-300">{a.body}</p>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button onClick={() => setPreviewNotice(a)} className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg font-semibold inline-flex items-center gap-1">
+                  <button onClick={() => setPreviewNotice(a)} className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-semibold inline-flex items-center gap-1">
                     <Eye className="w-3 h-3" /> Preview
                   </button>
                   {a.attachment_id && (
-                    <button onClick={() => openAttachmentPreview(a.attachment_id, a.attachment_name || a.title)} className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg font-semibold">
+                    <button onClick={() => openAttachmentPreview(a.attachment_id, a.attachment_name || a.title)} className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-semibold">
                       View Attachment
                     </button>
                   )}
@@ -372,7 +372,7 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
                           });
                           setNoticeModalOpen(true);
                         }}
-                        className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg font-semibold inline-flex items-center gap-1"
+                        className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-semibold inline-flex items-center gap-1"
                       >
                         <Edit3 className="w-3 h-3" /> Edit
                       </button>
@@ -387,7 +387,7 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
                     </button>
                   )}
                   {['Published', 'Approved'].includes(a.status) && (
-                    <button onClick={() => setConfirmArchive({ kind: 'notice', item: a })} className="px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg font-semibold inline-flex items-center gap-1">
+                    <button onClick={() => setConfirmArchive({ kind: 'notice', item: a })} className="px-2.5 py-1 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-semibold inline-flex items-center gap-1">
                       <Archive className="w-3 h-3" /> Archive
                     </button>
                   )}
@@ -396,41 +396,41 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
                       setSubTab('acknowledgements');
                       loadAckReport(a.id);
                     }}
-                    className="px-2.5 py-1 bg-indigo-50 text-indigo-700 rounded-lg font-semibold"
+                    className="px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-lg font-semibold"
                   >
                     Acknowledgement Report
                   </button>
                 </div>
               </div>
             ))}
-            {filteredNotices.length === 0 && <p className="text-xs text-slate-400 text-center py-6">No notices match this filter.</p>}
+            {filteredNotices.length === 0 && <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-6">No notices match this filter.</p>}
           </div>
         </div>
       )}
 
       {subTab === 'campaigns' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
           {campaigns.map((c) => {
             const ctr = c.impressions > 0 ? ((c.clicks / c.impressions) * 100).toFixed(1) : '0.0';
             return (
-              <div key={c.id} className="p-4 bg-slate-50 rounded-xl border border-slate-200/70 space-y-2 text-xs">
+              <div key={c.id} className="p-4 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200/70 dark:border-slate-700/70 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
                   <div>
-                    <div className="font-bold text-sm text-slate-900">{c.name}</div>
-                    <div className="text-slate-500">Audience: {c.audience} · {c.start_date} to {c.end_date} · {c.branch_name || 'Main'}</div>
+                    <div className="font-bold text-sm text-slate-900 dark:text-slate-100">{c.name}</div>
+                    <div className="text-slate-500 dark:text-slate-400">Audience: {c.audience} · {c.start_date} to {c.end_date} · {c.branch_name || 'Main'}</div>
                   </div>
                   <span className={`font-bold px-2.5 py-1 rounded-full ${
-                    c.status === 'Published' ? 'bg-emerald-100 text-emerald-800' : c.status === 'Rejected' ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
+                    c.status === 'Published' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : c.status === 'Rejected' ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                   }`}>{c.status}</span>
                 </div>
-                <p className="text-slate-700">{c.description}</p>
+                <p className="text-slate-700 dark:text-slate-300">{c.description}</p>
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="font-mono text-slate-600">
+                  <div className="font-mono text-slate-600 dark:text-slate-400">
                     Impressions: <strong>{c.impressions}</strong> · Clicks: <strong>{c.clicks}</strong> · CTR: <strong>{ctr}%</strong>
                   </div>
                   <div className="flex items-center gap-1.5">
                     {c.banner_attachment_id && (
-                      <button onClick={() => openAttachmentPreview(c.banner_attachment_id, c.banner_name || c.name)} className="px-2.5 py-1 bg-white border rounded-lg font-semibold">
+                      <button onClick={() => openAttachmentPreview(c.banner_attachment_id, c.banner_name || c.name)} className="px-2.5 py-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-semibold">
                         Banner
                       </button>
                     )}
@@ -445,12 +445,12 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
                       </button>
                     )}
                     {c.status === 'Published' && (
-                      <button onClick={() => handleCampaignStatus(c.id, 'Paused')} className="px-2.5 py-1 bg-amber-100 text-amber-800 rounded-lg font-semibold">
+                      <button onClick={() => handleCampaignStatus(c.id, 'Paused')} className="px-2.5 py-1 bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 rounded-lg font-semibold">
                         Pause
                       </button>
                     )}
                     {c.status !== 'Archived' && (
-                      <button onClick={() => setConfirmArchive({ kind: 'campaign', item: c })} className="px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg font-semibold">
+                      <button onClick={() => setConfirmArchive({ kind: 'campaign', item: c })} className="px-2.5 py-1 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg font-semibold">
                         Archive
                       </button>
                     )}
@@ -459,19 +459,19 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
               </div>
             );
           })}
-          {campaigns.length === 0 && <p className="text-xs text-slate-400 text-center py-6">No campaigns created yet.</p>}
+          {campaigns.length === 0 && <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-6">No campaigns created yet.</p>}
         </div>
       )}
 
       {subTab === 'acknowledgements' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-4">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <select
               value={selectedAckNoticeId || ''}
               onChange={(e) => {
                 if (e.target.value) loadAckReport(Number(e.target.value));
               }}
-              className="px-3.5 py-2 bg-slate-100 rounded-xl text-xs font-semibold min-w-[260px]"
+              className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-semibold min-w-[260px]"
             >
               <option value="">Select a Notice to View Acknowledgement Tracking...</option>
               {announcements.map((a) => (
@@ -479,7 +479,7 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
               ))}
             </select>
             {ackReport && (
-              <button onClick={exportAckCsv} className="px-3.5 py-2 bg-slate-900 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5">
+              <button onClick={exportAckCsv} className="px-3.5 py-2 bg-slate-900 dark:bg-slate-700 hover:dark:bg-slate-600 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5">
                 <Download className="w-3.5 h-3.5" /> Export Ack CSV
               </button>
             )}
@@ -488,15 +488,15 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
           {ackReport ? (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div className="p-3 bg-slate-50 rounded-xl"><div className="text-slate-500">Target Audience</div><div className="text-xl font-bold font-mono">{ackReport.summary.totalRecipients}</div></div>
-                <div className="p-3 bg-emerald-50 rounded-xl"><div className="text-emerald-700">Acknowledged</div><div className="text-xl font-bold font-mono text-emerald-700">{ackReport.summary.acknowledgedCount}</div></div>
-                <div className="p-3 bg-blue-50 rounded-xl"><div className="text-blue-700">Viewed</div><div className="text-xl font-bold font-mono text-blue-700">{ackReport.summary.viewedCount}</div></div>
-                <div className="p-3 bg-amber-50 rounded-xl"><div className="text-amber-700">Unread</div><div className="text-xl font-bold font-mono text-amber-700">{ackReport.summary.unreadCount}</div></div>
+                <div className="p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl"><div className="text-slate-500 dark:text-slate-400">Target Audience</div><div className="text-xl font-bold font-mono text-slate-900 dark:text-slate-100">{ackReport.summary.totalRecipients}</div></div>
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 rounded-xl"><div className="text-emerald-700 dark:text-emerald-300">Acknowledged</div><div className="text-xl font-bold font-mono text-emerald-700 dark:text-emerald-300">{ackReport.summary.acknowledgedCount}</div></div>
+                <div className="p-3 bg-blue-50 dark:bg-blue-950/50 rounded-xl"><div className="text-blue-700 dark:text-blue-300">Viewed</div><div className="text-xl font-bold font-mono text-blue-700 dark:text-blue-300">{ackReport.summary.viewedCount}</div></div>
+                <div className="p-3 bg-amber-50 dark:bg-amber-950/50 rounded-xl"><div className="text-amber-700 dark:text-amber-300">Unread</div><div className="text-xl font-bold font-mono text-amber-700 dark:text-amber-300">{ackReport.summary.unreadCount}</div></div>
               </div>
               <div className="overflow-x-auto max-h-96 overflow-y-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="bg-slate-50 text-slate-500 uppercase">
+                    <tr className="bg-slate-50 dark:bg-slate-800/70 text-slate-500 dark:text-slate-400 uppercase">
                       <th className="p-3">Recipient</th>
                       <th className="p-3">Role</th>
                       <th className="p-3">Status</th>
@@ -504,18 +504,18 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
                       <th className="p-3">Acknowledged At</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {(ackReport.recipients || []).map((r: any) => (
-                      <tr key={r.user_id}>
-                        <td className="p-3 font-semibold">{r.full_name} <span className="font-mono text-slate-400">({r.user_code})</span></td>
+                      <tr key={r.user_id} className="text-slate-700 dark:text-slate-300">
+                        <td className="p-3 font-semibold text-slate-900 dark:text-slate-100">{r.full_name} <span className="font-mono text-slate-400 dark:text-slate-500">({r.user_code})</span></td>
                         <td className="p-3">{r.role_name}</td>
                         <td className="p-3">
-                          <span className={`font-bold ${r.status === 'Acknowledged' ? 'text-emerald-700' : r.status === 'Viewed' ? 'text-blue-700' : 'text-amber-700'}`}>
+                          <span className={`font-bold ${r.status === 'Acknowledged' ? 'text-emerald-700 dark:text-emerald-400' : r.status === 'Viewed' ? 'text-blue-700 dark:text-blue-400' : 'text-amber-700 dark:text-amber-400'}`}>
                             {r.status}
                           </span>
                         </td>
-                        <td className="p-3 font-mono text-slate-500">{r.viewed_at || '—'}</td>
-                        <td className="p-3 font-mono text-slate-500">{r.acknowledged_at || '—'}</td>
+                        <td className="p-3 font-mono text-slate-500 dark:text-slate-400">{r.viewed_at || '—'}</td>
+                        <td className="p-3 font-mono text-slate-500 dark:text-slate-400">{r.acknowledged_at || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -523,140 +523,140 @@ export const PublisherDashboardPanel: React.FC<Props> = ({ onNotify, refreshSign
               </div>
             </div>
           ) : (
-            <p className="text-xs text-slate-400 text-center py-6">Select a notice above to inspect recipient read and acknowledgement status.</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-6">Select a notice above to inspect recipient read and acknowledgement status.</p>
           )}
         </div>
       )}
 
       {/* Create/Edit Notice Modal */}
       {noticeModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveNotice} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 max-h-[90vh] overflow-y-auto text-xs">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveNotice} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-3 max-h-[90vh] overflow-y-auto text-xs text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base">{editingNotice ? 'Edit Notice' : 'Create Hospital Notice'}</h3>
-              <button type="button" onClick={() => setNoticeModalOpen(false)}><X className="w-5 h-5 text-slate-400" /></button>
+              <button type="button" onClick={() => setNoticeModalOpen(false)}><X className="w-5 h-5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" /></button>
             </div>
-            <input required placeholder="Notice Title" value={noticeForm.title} onChange={(e) => setNoticeForm({ ...noticeForm, title: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl" />
+            <input required placeholder="Notice Title" value={noticeForm.title} onChange={(e) => setNoticeForm({ ...noticeForm, title: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl" />
             <div className="grid grid-cols-2 gap-3">
-              <select value={noticeForm.category} onChange={(e) => setNoticeForm({ ...noticeForm, category: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl">
+              <select value={noticeForm.category} onChange={(e) => setNoticeForm({ ...noticeForm, category: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl">
                 {['General', 'Urgent', 'Clinical/Safety', 'HR', 'Training', 'Maintenance', 'Events', 'Patient Information'].map((cat) => (
                   <option key={cat} value={cat}>{cat}</option>
                 ))}
               </select>
-              <select value={noticeForm.priority} onChange={(e) => setNoticeForm({ ...noticeForm, priority: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl">
+              <select value={noticeForm.priority} onChange={(e) => setNoticeForm({ ...noticeForm, priority: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl">
                 <option value="Normal">Normal</option>
                 <option value="High">High</option>
                 <option value="Urgent">Urgent</option>
                 <option value="Emergency">Emergency</option>
               </select>
-              <select value={noticeForm.audience} onChange={(e) => setNoticeForm({ ...noticeForm, audience: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl">
+              <select value={noticeForm.audience} onChange={(e) => setNoticeForm({ ...noticeForm, audience: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl">
                 <option value="all">All Hospital Users</option>
                 <option value="staff">All Staff</option>
                 <option value="patients">Patients</option>
                 <option value="doctors">Doctors</option>
                 <option value="nurses">Nurses</option>
               </select>
-              <select value={noticeForm.department_id} onChange={(e) => setNoticeForm({ ...noticeForm, department_id: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl">
+              <select value={noticeForm.department_id} onChange={(e) => setNoticeForm({ ...noticeForm, department_id: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl">
                 <option value="">All Departments</option>
                 {(dash?.departments || []).map((d: any) => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
               <div>
-                <label className="block text-slate-500 mb-1">Start Date</label>
-                <input type="date" value={noticeForm.start_date} onChange={(e) => setNoticeForm({ ...noticeForm, start_date: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl" />
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Start Date</label>
+                <input type="date" value={noticeForm.start_date} onChange={(e) => setNoticeForm({ ...noticeForm, start_date: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl" />
               </div>
               <div>
-                <label className="block text-slate-500 mb-1">Expiry Date</label>
-                <input type="date" value={noticeForm.expiry_date} onChange={(e) => setNoticeForm({ ...noticeForm, expiry_date: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl" />
+                <label className="block text-slate-500 dark:text-slate-400 mb-1">Expiry Date</label>
+                <input type="date" value={noticeForm.expiry_date} onChange={(e) => setNoticeForm({ ...noticeForm, expiry_date: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl" />
               </div>
             </div>
-            <textarea required rows={4} placeholder="Notice content..." value={noticeForm.body} onChange={(e) => setNoticeForm({ ...noticeForm, body: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl" />
-            <label className="block text-slate-600">
+            <textarea required rows={4} placeholder="Notice content..." value={noticeForm.body} onChange={(e) => setNoticeForm({ ...noticeForm, body: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl" />
+            <label className="block text-slate-600 dark:text-slate-300">
               Attachment (PDF/Image, Optional)
               <input type="file" accept=".pdf,image/*" onChange={(e) => setNoticeFile(e.target.files?.[0] || null)} className="mt-1 block w-full text-[11px]" />
             </label>
             {!editingNotice && (
-              <select value={noticeForm.submit_for_approval} onChange={(e) => setNoticeForm({ ...noticeForm, submit_for_approval: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl font-semibold">
+              <select value={noticeForm.submit_for_approval} onChange={(e) => setNoticeForm({ ...noticeForm, submit_for_approval: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl font-semibold">
                 <option value="true">Submit Immediately for Approver Review</option>
                 <option value="false">Save as Draft</option>
               </select>
             )}
-            <button type="submit" className="w-full py-2.5 bg-blue-600 text-white rounded-xl font-semibold">Save Notice</button>
+            <button type="submit" className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold">Save Notice</button>
           </form>
         </div>
       )}
 
       {/* Campaign Modal */}
       {campModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <form onSubmit={handleSaveCampaign} className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 text-xs">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4">
+          <form onSubmit={handleSaveCampaign} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-3 text-xs text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-base">Create Advertisement / Health Campaign</h3>
-              <button type="button" onClick={() => setCampModalOpen(false)}><X className="w-5 h-5 text-slate-400" /></button>
+              <button type="button" onClick={() => setCampModalOpen(false)}><X className="w-5 h-5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" /></button>
             </div>
-            <input required placeholder="Campaign Name" value={campForm.name} onChange={(e) => setCampForm({ ...campForm, name: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl" />
-            <textarea required rows={3} placeholder="Campaign description..." value={campForm.description} onChange={(e) => setCampForm({ ...campForm, description: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl" />
+            <input required placeholder="Campaign Name" value={campForm.name} onChange={(e) => setCampForm({ ...campForm, name: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl" />
+            <textarea required rows={3} placeholder="Campaign description..." value={campForm.description} onChange={(e) => setCampForm({ ...campForm, description: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl" />
             <div className="grid grid-cols-2 gap-3">
-              <input placeholder="Destination URL" value={campForm.destination_url} onChange={(e) => setCampForm({ ...campForm, destination_url: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl" />
-              <input placeholder="Target Audience" value={campForm.audience} onChange={(e) => setCampForm({ ...campForm, audience: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl" />
-              <input type="date" value={campForm.start_date} onChange={(e) => setCampForm({ ...campForm, start_date: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl" />
-              <input type="date" value={campForm.end_date} onChange={(e) => setCampForm({ ...campForm, end_date: e.target.value })} className="px-3 py-2 bg-slate-100 rounded-xl" />
+              <input placeholder="Destination URL" value={campForm.destination_url} onChange={(e) => setCampForm({ ...campForm, destination_url: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl" />
+              <input placeholder="Target Audience" value={campForm.audience} onChange={(e) => setCampForm({ ...campForm, audience: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl" />
+              <input type="date" value={campForm.start_date} onChange={(e) => setCampForm({ ...campForm, start_date: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl" />
+              <input type="date" value={campForm.end_date} onChange={(e) => setCampForm({ ...campForm, end_date: e.target.value })} className="px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl" />
             </div>
-            <label className="block text-slate-600">
+            <label className="block text-slate-600 dark:text-slate-300">
               Campaign Banner Image (Optional)
               <input type="file" accept="image/*" onChange={(e) => setCampBannerFile(e.target.files?.[0] || null)} className="mt-1 block w-full text-[11px]" />
             </label>
-            <select value={campForm.submit_for_approval} onChange={(e) => setCampForm({ ...campForm, submit_for_approval: e.target.value })} className="w-full px-3 py-2 bg-slate-100 rounded-xl font-semibold">
+            <select value={campForm.submit_for_approval} onChange={(e) => setCampForm({ ...campForm, submit_for_approval: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl font-semibold">
               <option value="true">Submit for Approver Review</option>
               <option value="false">Save as Draft</option>
             </select>
-            <button type="submit" className="w-full py-2.5 bg-indigo-600 text-white rounded-xl font-semibold">Create Campaign</button>
+            <button type="submit" className="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold">Create Campaign</button>
           </form>
         </div>
       )}
 
       {/* Preview Notice Modal */}
       {previewNotice && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 text-xs">
-            <div className="flex items-center justify-between border-b pb-2">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-3 text-xs text-slate-900 dark:text-slate-100">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2">
               <h3 className="font-bold text-base">Notice Preview — {previewNotice.category}</h3>
-              <button onClick={() => setPreviewNotice(null)}><X className="w-5 h-5 text-slate-400" /></button>
+              <button onClick={() => setPreviewNotice(null)}><X className="w-5 h-5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" /></button>
             </div>
-            <div className="p-4 bg-blue-50/50 border border-blue-200 rounded-xl space-y-2">
-              <div className="font-bold text-base text-slate-900">{previewNotice.title}</div>
-              <div className="text-slate-500">Priority: {previewNotice.priority} · Valid: {previewNotice.start_date} – {previewNotice.expiry_date}</div>
-              <p className="text-slate-800 whitespace-pre-wrap">{previewNotice.body}</p>
+            <div className="p-4 bg-blue-50/50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/70 rounded-xl space-y-2">
+              <div className="font-bold text-base text-slate-900 dark:text-slate-100">{previewNotice.title}</div>
+              <div className="text-slate-500 dark:text-slate-400">Priority: {previewNotice.priority} · Valid: {previewNotice.start_date} – {previewNotice.expiry_date}</div>
+              <p className="text-slate-800 dark:text-slate-200 whitespace-pre-wrap">{previewNotice.body}</p>
             </div>
           </div>
         </div>
       )}
 
       {previewDoc && (
-        <div className="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-3">
+        <div className="fixed inset-0 bg-slate-900/60 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-sm">{previewDoc.title}</h3>
-              <button onClick={() => setPreviewDoc(null)}><X className="w-5 h-5 text-slate-400" /></button>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">{previewDoc.title}</h3>
+              <button onClick={() => setPreviewDoc(null)}><X className="w-5 h-5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" /></button>
             </div>
             {previewDoc.mime.startsWith('image/') ? (
-              <img src={previewDoc.url} alt={previewDoc.title} className="max-h-[70vh] mx-auto rounded-lg border" />
+              <img src={previewDoc.url} alt={previewDoc.title} className="max-h-[70vh] mx-auto rounded-lg border border-slate-200 dark:border-slate-700" />
             ) : (
-              <iframe src={previewDoc.url} title={previewDoc.title} className="w-full h-[65vh] border rounded-lg" />
+              <iframe src={previewDoc.url} title={previewDoc.title} className="w-full h-[65vh] border border-slate-200 dark:border-slate-700 rounded-lg bg-white" />
             )}
           </div>
         </div>
       )}
       {confirmArchive && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 text-xs">
-            <h3 className="font-bold text-base text-slate-900">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 space-y-4 text-xs">
+            <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">
               Archive {confirmArchive.kind === 'notice' ? 'Hospital Notice' : 'Campaign'}?
             </h3>
-            <p className="text-slate-600">
+            <p className="text-slate-600 dark:text-slate-300">
               Confirm archiving <strong>{confirmArchive.item.title || confirmArchive.item.name}</strong>. Archived items are hidden from live dashboards.
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={() => setConfirmArchive(null)} className="flex-1 py-2 bg-slate-100 rounded-xl font-semibold">Cancel</button>
+              <button type="button" onClick={() => setConfirmArchive(null)} className="flex-1 py-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl font-semibold">Cancel</button>
               <button
                 type="button"
                 onClick={async () => {

@@ -278,8 +278,7 @@ export function createPatientsRouter(db, broker, authenticate, upload) {
              FROM patient_vitals pv
              LEFT JOIN users u ON u.id = pv.recorded_by
              WHERE pv.patient_id = ?
-             ORDER BY pv.created_at DESC, pv.id DESC
-             LIMIT 60`,
+             ORDER BY pv.created_at DESC, pv.id DESC`,
             [pid]
           ),
           allergies: db.all('SELECT * FROM allergies WHERE patient_id = ?', [pid]),

@@ -26,6 +26,8 @@ export async function sendBrowserNotification(options: {
   title: string;
   body: string;
   tag?: string;
+  url?: string;
+  onClick?: () => void;
 }): Promise<boolean> {
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return false;
@@ -33,6 +35,20 @@ export async function sendBrowserNotification(options: {
   if (window.Notification.permission !== 'granted') {
     return false;
   }
+  const navigateToTarget = () => {
+    try {
+      window.focus();
+      if (options.onClick) {
+        options.onClick();
+      } else if (options.url) {
+        if (options.url.startsWith('#') || options.url.startsWith('/#')) {
+          window.location.hash = options.url.replace(/^\/+/, '');
+        } else {
+          window.location.assign(options.url);
+        }
+      }
+    } catch {}
+  };
   try {
     if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
       const reg = await navigator.serviceWorker.ready;
@@ -41,6 +57,7 @@ export async function sendBrowserNotification(options: {
           body: options.body,
           tag: options.tag,
           icon: '/assets/icon.svg',
+          data: { url: options.url || '/#/beds' },
         });
         return true;
       }
@@ -51,8 +68,8 @@ export async function sendBrowserNotification(options: {
       icon: '/assets/icon.svg',
     });
     notif.onclick = () => {
+      navigateToTarget();
       try {
-        window.focus();
         notif.close();
       } catch {}
     };

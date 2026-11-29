@@ -53,11 +53,22 @@ export function allocateBedTx(db, broker, { admissionId, bedId, actor }) {
     }
 
     if (adm.bed_id) {
+      const prevAllocated = db.get('SELECT status FROM beds WHERE id = ?', [adm.bed_id]);
       db.run('UPDATE bed_allocations SET status = ?, released_at = datetime(\'now\') WHERE admission_id = ? AND status = ?', ['Released', adm.id, 'Active']);
-      db.run('UPDATE beds SET status = ? WHERE id = ?', ['Cleaning', adm.bed_id]);
+      db.run('UPDATE beds SET status = ?, updated_at = datetime(\'now\') WHERE id = ?', ['Cleaning', adm.bed_id]);
+      db.run(
+        `INSERT INTO workflow_history (entity_type, entity_id, from_status, to_status, actor_id, notes)
+         VALUES ('bed', ?, ?, 'Cleaning', ?, ?)`,
+        [adm.bed_id, prevAllocated?.status || 'Occupied', actor.id, `Released on bed reallocation (${adm.admission_ref})`]
+      );
     }
 
     db.run('UPDATE beds SET status = ?, updated_at = datetime(\'now\') WHERE id = ?', ['Occupied', bedId]);
+    db.run(
+      `INSERT INTO workflow_history (entity_type, entity_id, from_status, to_status, actor_id, notes)
+       VALUES ('bed', ?, ?, 'Occupied', ?, ?)`,
+      [bedId, bed.status, actor.id, `Allocated for admission ${adm.admission_ref}`]
+    );
     db.run('INSERT INTO bed_allocations (admission_id, bed_id, allocated_by, status) VALUES (?, ?, ?, ?)', [adm.id, bedId, actor.id, 'Active']);
 
     const nextStatus = adm.status === 'Requested' || adm.status === 'Approved' ? 'Admitted' : adm.status;
@@ -82,9 +93,22 @@ export function allocateBedTx(db, broker, { admissionId, bedId, actor }) {
         admissionId: adm.id,
         bedId,
         bedCode: bed.bed_code,
-        title: 'Bed Allocated',
-        message: `Bed ${bed.bed_code} allocated to ${adm.admission_ref}.`
+        batched: true,
+        link: '/#/beds',
       }, { roles: ['nurse', 'case_manager', 'doctor', 'housekeeping', 'admin'] });
+      if (broker.bedBatcher) {
+        const meta = db.get('SELECT r.room_number, r.ward_id, w.name as ward_name FROM beds b JOIN rooms r ON r.id = b.room_id JOIN wards w ON w.id = r.ward_id WHERE b.id = ?', [bedId]);
+        broker.bedBatcher.enqueue({
+          bedId,
+          bedCode: bed.bed_code,
+          wardId: meta?.ward_id,
+          wardName: meta?.ward_name || '',
+          roomNumber: meta?.room_number || '',
+          previousStatus: bed.status,
+          status: 'Occupied',
+          actorName: actor?.full_name || null,
+        });
+      }
     }
 
     return db.get('SELECT * FROM admissions WHERE id = ?', [adm.id]);
@@ -121,8 +145,14 @@ export function dischargePatientTx(db, broker, { admissionId, summary, followUpI
     let housekeepingTask = null;
     if (adm.bed_id) {
       db.run('UPDATE bed_allocations SET status = ?, released_at = datetime(\'now\') WHERE admission_id = ? AND status = ?', ['Released', adm.id, 'Active']);
+      const prevBed = db.get('SELECT status FROM beds WHERE id = ?', [adm.bed_id]);
       db.run('UPDATE beds SET status = ?, updated_at = datetime(\'now\') WHERE id = ?', ['Cleaning', adm.bed_id]);
-      const bedInfo = db.get('SELECT b.id, b.bed_code, b.room_id, r.ward_id FROM beds b JOIN rooms r ON r.id = b.room_id WHERE b.id = ?', [adm.bed_id]);
+      db.run(
+        `INSERT INTO workflow_history (entity_type, entity_id, from_status, to_status, actor_id, notes)
+         VALUES ('bed', ?, ?, 'Cleaning', ?, ?)`,
+        [adm.bed_id, prevBed?.status || 'Occupied', actor.id, `Discharged ${adm.admission_ref}; housekeeping queued`]
+      );
+      const bedInfo = db.get('SELECT b.id, b.bed_code, b.room_id, r.room_number, r.ward_id, w.name as ward_name FROM beds b JOIN rooms r ON r.id = b.room_id JOIN wards w ON w.id = r.ward_id WHERE b.id = ?', [adm.bed_id]);
       const tRef = `HSK-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`;
       const hInfo = db.run(
         `INSERT INTO housekeeping_tasks (task_ref, ward_id, room_id, bed_id, priority, status, notes, created_by)
@@ -130,6 +160,18 @@ export function dischargePatientTx(db, broker, { admissionId, summary, followUpI
         [tRef, bedInfo.ward_id, bedInfo.room_id, bedInfo.id, `Post-discharge sanitization for ${adm.admission_ref}`, actor.id]
       );
       housekeepingTask = db.get('SELECT * FROM housekeeping_tasks WHERE id = ?', [hInfo.lastInsertRowid]);
+      if (broker?.bedBatcher && bedInfo) {
+        broker.bedBatcher.enqueue({
+          bedId: bedInfo.id,
+          bedCode: bedInfo.bed_code,
+          wardId: bedInfo.ward_id,
+          wardName: bedInfo.ward_name,
+          roomNumber: bedInfo.room_number,
+          previousStatus: prevBed?.status || 'Occupied',
+          status: 'Cleaning',
+          actorName: actor?.full_name || null,
+        });
+      }
     }
 
     validateAndRecordTransition(db, broker, {
@@ -235,6 +277,16 @@ export function transferBedTx(db, broker, { fromBedId, toBedId, reason, patientI
        VALUES ('admission', ?, ?, ?, ?, ?)`,
       [activeOriginAlloc.adm_id, activeOriginAlloc.adm_status, activeOriginAlloc.adm_status, actor.id, `Bed transfer ${fromBed.bed_code} -> ${toBed.bed_code}: ${cleanReason}`]
     );
+    db.run(
+      `INSERT INTO workflow_history (entity_type, entity_id, from_status, to_status, actor_id, notes)
+       VALUES ('bed', ?, ?, ?, ?, ?)`,
+      [fromBed.id, fromBed.status, allowedRelease, actor.id, `Transfer out to ${toBed.bed_code} (${transferRef}): ${cleanReason}`]
+    );
+    db.run(
+      `INSERT INTO workflow_history (entity_type, entity_id, from_status, to_status, actor_id, notes)
+       VALUES ('bed', ?, ?, 'Occupied', ?, ?)`,
+      [toBed.id, toBed.status, actor.id, `Transfer in from ${fromBed.bed_code} (${transferRef}): ${activeOriginAlloc.patient_name}`]
+    );
 
     const beforeState = { bed_id: fromBed.id, bed_code: fromBed.bed_code, status: fromBed.status, patient: activeOriginAlloc.patient_name };
     const afterState = { bed_id: toBed.id, bed_code: toBed.bed_code, status: 'Occupied', origin_status: allowedRelease, patient: activeOriginAlloc.patient_name, reason: cleanReason };
@@ -256,9 +308,33 @@ export function transferBedTx(db, broker, { fromBedId, toBedId, reason, patientI
         toBedId: toBed.id,
         toBedCode: toBed.bed_code,
         reason: cleanReason,
-        title: 'Bed Transfer Verified',
-        message: `${activeOriginAlloc.patient_name} transferred from ${fromBed.bed_code} to ${toBed.bed_code}.`
+        batched: true,
+        link: '/#/beds',
       }, { userId: activeOriginAlloc.patient_user_id, roles: ['nurse', 'doctor', 'case_manager', 'housekeeping', 'admin'] });
+      if (broker.bedBatcher) {
+        const fromMeta = db.get('SELECT r.room_number, r.ward_id, w.name as ward_name FROM beds b JOIN rooms r ON r.id = b.room_id JOIN wards w ON w.id = r.ward_id WHERE b.id = ?', [fromBed.id]);
+        const toMeta = db.get('SELECT r.room_number, r.ward_id, w.name as ward_name FROM beds b JOIN rooms r ON r.id = b.room_id JOIN wards w ON w.id = r.ward_id WHERE b.id = ?', [toBed.id]);
+        broker.bedBatcher.enqueue({
+          bedId: fromBed.id,
+          bedCode: fromBed.bed_code,
+          wardId: fromMeta?.ward_id,
+          wardName: fromMeta?.ward_name || '',
+          roomNumber: fromMeta?.room_number || '',
+          previousStatus: fromBed.status,
+          status: allowedRelease,
+          actorName: actor?.full_name || null,
+        });
+        broker.bedBatcher.enqueue({
+          bedId: toBed.id,
+          bedCode: toBed.bed_code,
+          wardId: toMeta?.ward_id,
+          wardName: toMeta?.ward_name || '',
+          roomNumber: toMeta?.room_number || '',
+          previousStatus: toBed.status,
+          status: 'Occupied',
+          actorName: actor?.full_name || null,
+        });
+      }
     }
 
     return {

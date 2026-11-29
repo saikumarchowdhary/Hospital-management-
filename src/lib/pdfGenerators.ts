@@ -413,3 +413,178 @@ export async function downloadPatientRegistryPdf(patients: any[], userRole: stri
   doc.save(`Patient_Registry_Summary_${dateStr}.pdf`);
 }
 
+export interface QrLabelPdfItem {
+  key: string;
+  kind: string;
+  title: string;
+  subtitle: string;
+  metaLines: string[];
+  badge: string;
+  qrValue: string;
+}
+
+export async function downloadQrLabelsBatchPdf(
+  items: QrLabelPdfItem[],
+  options?: {
+    batchId?: string;
+    hospitalName?: string;
+    hospitalAddress?: string;
+    hospitalPhone?: string;
+  }
+) {
+  if (!items || items.length === 0) {
+    throw new Error('No QR labels provided for PDF export.');
+  }
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const hospitalName = options?.hospitalName || 'CareLine HMS';
+  const hospitalAddress = options?.hospitalAddress || '100 Medical Center Pkwy, Metro City';
+  const hospitalPhone = options?.hospitalPhone || '+1-555-0100';
+  const now = new Date();
+  const timestampStr = now.toISOString().slice(0, 19).replace('T', ' ');
+  const batchId = options?.batchId || `QRB-${now.toISOString().slice(0, 10).replace(/-/g, '')}-${String(items.length).padStart(3, '0')}`;
+
+  // Pre-render QR images as high-resolution PNG data URLs
+  const qrDataUrls = await Promise.all(
+    items.map((item) =>
+      QRCode.toDataURL(item.qrValue, {
+        width: 240,
+        margin: 1,
+        errorCorrectionLevel: 'M',
+        color: { dark: '#0F172A', light: '#FFFFFF' },
+      })
+    )
+  );
+
+  const labelsPerPage = 8; // 2 columns x 4 rows
+  const totalPages = Math.ceil(items.length / labelsPerPage);
+
+  const drawPageChrome = (pageNumber: number) => {
+    // Hospital Header Banner
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, 0, 210, 26, 'F');
+
+    // Medical Cross Mark
+    doc.setFillColor(30, 94, 255);
+    doc.roundedRect(12, 5.5, 15, 15, 2.5, 2.5, 'F');
+    doc.setFillColor(255, 255, 255);
+    doc.rect(18.2, 8.2, 2.6, 9.6, 'F');
+    doc.rect(14.7, 11.7, 9.6, 2.6, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(hospitalName, 31, 12.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.2);
+    doc.setTextColor(203, 213, 225);
+    doc.text(`${hospitalAddress}  |  Tel: ${hospitalPhone}`, 31, 18.5);
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text('QR LABEL BATCH SHEET', 198, 10.5, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(203, 213, 225);
+    doc.text(`Batch: ${batchId}  |  Labels: ${items.length}`, 198, 15.8, { align: 'right' });
+    doc.text(`Exported: ${timestampStr}`, 198, 20.8, { align: 'right' });
+
+    // Page Footer
+    doc.setFontSize(7.8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `${hospitalName} · Official Printable QR Labels · Generated ${timestampStr}`,
+      12,
+      289
+    );
+    doc.text(`Page ${pageNumber} of ${totalPages}`, 198, 289, { align: 'right' });
+  };
+
+  const marginLeft = 12;
+  const colGap = 6;
+  const rowGap = 6;
+  const cardWidth = 90;
+  const cardHeight = 56;
+  const startY = 33;
+
+  items.forEach((item, idx) => {
+    const pageIndex = Math.floor(idx / labelsPerPage);
+    const slotOnPage = idx % labelsPerPage;
+    if (idx > 0 && slotOnPage === 0) {
+      doc.addPage();
+    }
+    if (slotOnPage === 0) {
+      drawPageChrome(pageIndex + 1);
+    }
+
+    const col = slotOnPage % 2;
+    const row = Math.floor(slotOnPage / 2);
+    const x = marginLeft + col * (cardWidth + colGap);
+    const y = startY + row * (cardHeight + rowGap);
+
+    // Label Card Container
+    doc.setDrawColor(30, 41, 59);
+    doc.setLineWidth(0.45);
+    doc.setFillColor(255, 255, 255);
+    doc.roundedRect(x, y, cardWidth, cardHeight, 2.5, 2.5, 'FD');
+
+    // QR Code Frame
+    doc.setDrawColor(226, 232, 240);
+    doc.setLineWidth(0.25);
+    doc.roundedRect(x + 3.5, y + 9.5, 34, 34, 1.5, 1.5, 'D');
+    doc.addImage(qrDataUrls[idx], 'PNG', x + 4.5, y + 10.5, 32, 32);
+
+    // Header strip inside card
+    const textX = x + 40;
+    const maxTextWidth = cardWidth - 43;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.8);
+    doc.setTextColor(29, 78, 216);
+    doc.text(String(item.kind || 'QR LABEL').toUpperCase(), textX, y + 8.5);
+
+    // Status pill on top-right
+    const badgeText = String(item.badge || 'Active').slice(0, 12);
+    doc.setFillColor(241, 245, 249);
+    doc.setDrawColor(203, 213, 225);
+    doc.roundedRect(x + cardWidth - 22, y + 4.5, 19, 5.2, 1, 1, 'FD');
+    doc.setFontSize(6.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text(badgeText, x + cardWidth - 12.5, y + 8.1, { align: 'center' });
+
+    // Title
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    const titleLines = doc.splitTextToSize(String(item.title || ''), maxTextWidth).slice(0, 2);
+    doc.text(titleLines, textX, y + 15);
+
+    // Subtitle
+    const afterTitleY = y + 15 + titleLines.length * 4.2;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(71, 85, 105);
+    const subLines = doc.splitTextToSize(String(item.subtitle || ''), maxTextWidth).slice(0, 2);
+    doc.text(subLines, textX, afterTitleY);
+
+    // Meta lines
+    let metaY = afterTitleY + subLines.length * 3.6 + 2;
+    doc.setDrawColor(226, 232, 240);
+    doc.line(textX, metaY - 1.5, x + cardWidth - 3.5, metaY - 1.5);
+    doc.setFontSize(7);
+    doc.setTextColor(30, 41, 59);
+    (item.metaLines || []).slice(0, 3).forEach((line) => {
+      if (metaY < y + cardHeight - 3) {
+        const clipped = doc.splitTextToSize(String(line), maxTextWidth)[0] || '';
+        doc.text(clipped, textX, metaY + 2);
+        metaY += 4;
+      }
+    });
+  });
+
+  const safeFileStamp = now.toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  doc.save(`${sanitizeFilenamePart(hospitalName)}_QR_Labels_${safeFileStamp}.pdf`);
+}
+
+

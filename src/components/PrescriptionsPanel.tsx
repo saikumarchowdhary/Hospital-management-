@@ -178,10 +178,10 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
             {isAdmin ? 'All Hospital Prescriptions' : isDoctor ? 'Write & Manage Prescriptions' : 'My Prescriptions'}
           </h2>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             {isDoctor
               ? 'Issue structured multi-medicine prescriptions with instant A4 PDF and pharmacy verification QR codes.'
               : isAdmin
@@ -193,18 +193,18 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
 
       {/* DOCTOR WRITE PRESCRIPTION FORM */}
       {isDoctor && (
-        <form onSubmit={handleSubmitPrescription} className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-5 text-xs">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <form onSubmit={handleSubmitPrescription} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-xs space-y-5 text-xs">
+          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
             <div className="flex items-center gap-2">
-              <Stethoscope className="w-4 h-4 text-blue-600" />
-              <h3 className="font-bold text-base text-slate-900">Write Prescription</h3>
+              <Stethoscope className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+              <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Write Prescription</h3>
             </div>
-            <span className="text-slate-500 font-medium">A4 PDF + Verification QR generated automatically</span>
+            <span className="text-slate-500 dark:text-slate-400 font-medium">A4 PDF + Verification QR generated automatically</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Select Patient *</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Select Patient *</label>
               <select
                 required
                 value={patientId}
@@ -212,7 +212,7 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
                   setPatientId(e.target.value);
                   setAppointmentId('');
                 }}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl font-medium"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl font-medium"
               >
                 <option value="">Choose patient...</option>
                 {patients.map((p) => (
@@ -223,11 +223,11 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Linked Appointment (Optional)</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Linked Appointment (Optional)</label>
               <select
                 value={appointmentId}
                 onChange={(e) => setAppointmentId(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl font-medium"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl font-medium"
               >
                 <option value="">Standalone Prescription</option>
                 {patientAppointments.map((a) => (
@@ -238,36 +238,36 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
               </select>
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Diagnosis *</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Diagnosis *</label>
               <input
                 required
                 placeholder="e.g., Acute Viral Upper Respiratory Infection"
                 value={diagnosis}
                 onChange={(e) => setDiagnosis(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl"
               />
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Symptoms</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Symptoms</label>
               <input
                 placeholder="e.g., Fever 101F, dry cough, throat soreness"
                 value={symptoms}
                 onChange={(e) => setSymptoms(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl"
               />
             </div>
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-bold text-slate-800 text-sm">
-                <Pill className="w-4 h-4 text-blue-600" />
+              <div className="flex items-center gap-2 font-bold text-slate-800 dark:text-slate-200 text-sm">
+                <Pill className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                 <span>Medicines ({medicines.length})</span>
               </div>
               <button
                 type="button"
                 onClick={handleAddMedicineRow}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl font-semibold"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 rounded-xl font-semibold"
               >
                 <Plus className="w-3.5 h-3.5" /> Add medicine
               </button>
@@ -275,47 +275,47 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
 
             <div className="space-y-2.5">
               {medicines.map((med, idx) => (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200/70 items-center">
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200/70 dark:border-slate-700 items-center">
                   <input
                     required
                     placeholder="Medicine Name *"
                     value={med.name}
                     onChange={(e) => handleUpdateMedicine(idx, 'name', e.target.value)}
-                    className="lg:col-span-3 px-3 py-2 bg-white border border-slate-200 rounded-lg"
+                    className="lg:col-span-3 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg"
                   />
                   <input
                     required
                     placeholder="Dosage (e.g. 500mg) *"
                     value={med.dosage}
                     onChange={(e) => handleUpdateMedicine(idx, 'dosage', e.target.value)}
-                    className="lg:col-span-2 px-3 py-2 bg-white border border-slate-200 rounded-lg"
+                    className="lg:col-span-2 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg"
                   />
                   <input
                     required
                     placeholder="Frequency (e.g. 1-0-1) *"
                     value={med.frequency}
                     onChange={(e) => handleUpdateMedicine(idx, 'frequency', e.target.value)}
-                    className="lg:col-span-2 px-3 py-2 bg-white border border-slate-200 rounded-lg"
+                    className="lg:col-span-2 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg"
                   />
                   <input
                     required
                     placeholder="Duration (e.g. 5 days) *"
                     value={med.duration}
                     onChange={(e) => handleUpdateMedicine(idx, 'duration', e.target.value)}
-                    className="lg:col-span-2 px-3 py-2 bg-white border border-slate-200 rounded-lg"
+                    className="lg:col-span-2 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg"
                   />
                   <input
                     placeholder="Instructions (After food)"
                     value={med.instructions || ''}
                     onChange={(e) => handleUpdateMedicine(idx, 'instructions', e.target.value)}
-                    className="lg:col-span-2 px-3 py-2 bg-white border border-slate-200 rounded-lg"
+                    className="lg:col-span-2 px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg"
                   />
                   <div className="lg:col-span-1 flex justify-end">
                     <button
                       type="button"
                       disabled={medicines.length <= 1}
                       onClick={() => handleRemoveMedicineRow(idx)}
-                      className="p-2 text-slate-400 hover:text-rose-600 disabled:opacity-30 rounded-lg"
+                      className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 disabled:opacity-30 rounded-lg"
                       title="Remove medicine row"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -328,30 +328,30 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Tests Recommended (comma-separated)</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Tests Recommended (comma-separated)</label>
               <input
                 placeholder="e.g., Complete Blood Count (CBC), Chest X-Ray"
                 value={testsInput}
                 onChange={(e) => setTestsInput(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl"
               />
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Advice / Notes</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Advice / Notes</label>
               <input
                 placeholder="Hydration, rest, return if fever persists > 72h"
                 value={advice}
                 onChange={(e) => setAdvice(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl"
               />
             </div>
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Follow-up Date (Optional)</label>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Follow-up Date (Optional)</label>
               <input
                 type="date"
                 value={followUpDate}
                 onChange={(e) => setFollowUpDate(e.target.value)}
-                className="w-full px-3 py-2.5 bg-slate-100 rounded-xl"
+                className="w-full px-3 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl"
               />
             </div>
           </div>
@@ -369,27 +369,27 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
       )}
 
       {/* FILTERS BAR */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-wrap items-center gap-3 text-xs">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-xs flex flex-wrap items-center gap-3 text-xs">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by RX ref, patient, doctor, or diagnosis..."
-            className="w-full pl-9 pr-3 py-2 bg-slate-100 rounded-xl"
+            className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-2 bg-slate-100 rounded-xl font-semibold text-slate-700"
+          className="px-3 py-2 bg-slate-100 dark:bg-slate-800 rounded-xl font-semibold text-slate-700 dark:text-slate-200"
         >
           <option value="All">All Statuses</option>
           <option value="Requested">Requested</option>
           <option value="Dispensed">Dispensed</option>
         </select>
-        <div className="flex items-center gap-1.5 bg-slate-100 px-3 py-1.5 rounded-xl">
-          <Calendar className="w-3.5 h-3.5 text-slate-500" />
+        <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-200 px-3 py-1.5 rounded-xl">
+          <Calendar className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
           <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="bg-transparent" />
           <span className="text-slate-400">to</span>
           <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="bg-transparent" />
@@ -403,7 +403,7 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
               setFromDate('');
               setToDate('');
             }}
-            className="px-3 py-2 text-blue-600 font-semibold hover:bg-blue-50 rounded-xl"
+            className="px-3 py-2 text-blue-600 dark:text-blue-400 font-semibold hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-xl"
           >
             Reset
           </button>
@@ -411,55 +411,55 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
       </div>
 
       {/* PRESCRIPTIONS LIST */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+        <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-blue-600" />
-            <h3 className="font-bold text-sm text-slate-900">
+            <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
               {isDoctor ? 'Issued Prescriptions' : isAdmin ? 'Prescription Registry' : 'My Prescriptions'} ({displayedPrescriptions.length})
             </h3>
           </div>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-xs text-slate-500">Loading prescriptions...</div>
+          <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">Loading prescriptions...</div>
         ) : displayedPrescriptions.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-400">No prescriptions found matching the current filters.</div>
+          <div className="p-8 text-center text-xs text-slate-400 dark:text-slate-500">No prescriptions found matching the current filters.</div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {displayedPrescriptions.map((rx) => (
-              <div key={rx.id} className="p-4 sm:p-5 hover:bg-slate-50/70 transition-colors space-y-3">
+              <div key={rx.id} className="p-4 sm:p-5 hover:bg-slate-50/70 dark:hover:bg-slate-800/50 transition-colors space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-lg">
+                      <span className="font-mono text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-2.5 py-0.5 rounded-lg">
                         {rx.prescription_ref}
                       </span>
                       <span className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold ${
                         String(rx.status).toLowerCase() === 'dispensed'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
+                          ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                       }`}>
                         {rx.status}
                       </span>
-                      <span className="text-xs text-slate-500 font-mono">
+                      <span className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                         {String(rx.created_at || '').slice(0, 10)}
                       </span>
                     </div>
-                    <div className="mt-1.5 text-sm font-bold text-slate-900">
+                    <div className="mt-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
                       {rx.diagnosis || rx.notes || 'Clinical Prescription'}
                     </div>
-                    <div className="text-xs text-slate-600 mt-0.5">
-                      Patient: <span className="font-semibold text-slate-800">{rx.patient_name}</span> ({rx.patient_code})
+                    <div className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                      Patient: <span className="font-semibold text-slate-800 dark:text-slate-200">{rx.patient_name}</span> ({rx.patient_code})
                       {' · '}
-                      Doctor: <span className="font-semibold text-slate-800">{rx.doctor_name}</span> ({rx.specialization || 'General'})
+                      Doctor: <span className="font-semibold text-slate-800 dark:text-slate-200">{rx.doctor_name}</span> ({rx.specialization || 'General'})
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     <a
                       href={`/verify/prescription/${encodeURIComponent(rx.prescription_ref)}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold"
                     >
                       <QrCode className="w-3.5 h-3.5" />
                       <span>Verify Link</span>
@@ -477,10 +477,10 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
                 </div>
 
                 {Array.isArray(rx.medicines) && rx.medicines.length > 0 && (
-                  <div className="overflow-x-auto bg-slate-50 rounded-xl border border-slate-200/70">
+                  <div className="overflow-x-auto bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200/70 dark:border-slate-700">
                     <table className="w-full text-left text-xs">
                       <thead>
-                        <tr className="text-slate-500 border-b border-slate-200/70">
+                        <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-200/70 dark:border-slate-700">
                           <th className="py-2 px-3 font-semibold">Medicine</th>
                           <th className="py-2 px-3 font-semibold">Dosage</th>
                           <th className="py-2 px-3 font-semibold">Frequency</th>
@@ -488,14 +488,14 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
                           <th className="py-2 px-3 font-semibold">Instructions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-200/50">
+                      <tbody className="divide-y divide-slate-200/50 dark:divide-slate-700/60">
                         {rx.medicines.map((m: any, idx: number) => (
                           <tr key={idx}>
-                            <td className="py-2 px-3 font-semibold text-slate-900">{m.name}</td>
-                            <td className="py-2 px-3 text-slate-700">{m.dosage}</td>
-                            <td className="py-2 px-3 text-slate-700">{m.frequency}</td>
-                            <td className="py-2 px-3 text-slate-700">{m.duration}</td>
-                            <td className="py-2 px-3 text-slate-500">{m.instructions || '—'}</td>
+                            <td className="py-2 px-3 font-semibold text-slate-900 dark:text-slate-100">{m.name}</td>
+                            <td className="py-2 px-3 text-slate-700 dark:text-slate-300">{m.dosage}</td>
+                            <td className="py-2 px-3 text-slate-700 dark:text-slate-300">{m.frequency}</td>
+                            <td className="py-2 px-3 text-slate-700 dark:text-slate-300">{m.duration}</td>
+                            <td className="py-2 px-3 text-slate-500 dark:text-slate-400">{m.instructions || '—'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -504,7 +504,7 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
                 )}
 
                 {(rx.tests_recommended?.length > 0 || rx.advice || rx.follow_up_date) && (
-                  <div className="flex flex-wrap gap-4 text-xs text-slate-600 pt-1">
+                  <div className="flex flex-wrap gap-4 text-xs text-slate-600 dark:text-slate-300 pt-1">
                     {rx.tests_recommended?.length > 0 && (
                       <span><strong>Tests:</strong> {rx.tests_recommended.join(', ')}</span>
                     )}
@@ -512,7 +512,7 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
                       <span><strong>Advice:</strong> {rx.advice}</span>
                     )}
                     {rx.follow_up_date && (
-                      <span className="text-blue-700 font-semibold"><strong>Follow-up:</strong> {rx.follow_up_date}</span>
+                      <span className="text-blue-700 dark:text-blue-400 font-semibold"><strong>Follow-up:</strong> {rx.follow_up_date}</span>
                     )}
                   </div>
                 )}

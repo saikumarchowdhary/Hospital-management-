@@ -15,19 +15,12 @@ import {
   X,
   Volume2,
   VolumeX,
-  Eye,
   Edit3,
-  Check,
   History,
   Layers,
   FlaskConical,
-  Scan,
-  Droplets,
-  Calendar,
-  DollarSign,
   ArrowDownRight,
   ArrowUpRight,
-  Radio,
   SlidersHorizontal,
   ChevronDown,
   ChevronRight,
@@ -812,26 +805,31 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-3">
-            <h2 className="text-2xl font-bold text-slate-900">Pharmacy & Drug Inventory</h2>
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Pharmacy & Drug Inventory</h2>
             {/* Live WebSocket Status Indicator */}
             <div
               className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${
                 wsConnected
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                  : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800'
               }`}
               title={wsConnected ? 'Connected to live hospital WebSocket event bus' : 'Connecting to WebSocket...'}
             >
               <span className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
               <span>{wsConnected ? 'Live WS Active' : 'Connecting WS'}</span>
               {wsMessageCount > 0 && (
-                <span className="text-[10px] bg-emerald-200/80 text-emerald-900 px-1.5 rounded-full font-mono">
+                <span className="text-[10px] bg-emerald-200/80 dark:bg-emerald-900 text-emerald-900 dark:text-emerald-200 px-1.5 rounded-full font-mono">
                   {wsMessageCount}
+                </span>
+              )}
+              {liveAlerts.length > 0 && (
+                <span className="text-[10px] bg-rose-200/80 dark:bg-rose-900 text-rose-900 dark:text-rose-200 px-1.5 rounded-full font-mono" title={`${liveAlerts.length} live stock alerts`}>
+                  {liveAlerts.length} alert{liveAlerts.length > 1 ? 's' : ''}
                 </span>
               )}
             </div>
           </div>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
             Real-time stock monitoring, FEFO batch expiry management, dispensing, and automated low-stock WebSocket alerts.
           </p>
         </div>
@@ -843,8 +841,8 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
             onClick={() => setAudioAlertsEnabled(!audioAlertsEnabled)}
             className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-semibold border ${
               audioAlertsEnabled
-                ? 'bg-blue-50 text-blue-700 border-blue-200'
-                : 'bg-slate-100 text-slate-500 border-slate-200'
+                ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border-blue-200 dark:border-blue-800'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
             }`}
             title="Toggle audible chime for critical low-stock alerts"
           >
@@ -856,7 +854,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
           <button
             onClick={loadPharmacyData}
             disabled={loading}
-            className="flex items-center space-x-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold"
+            className="flex items-center space-x-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Sync</span>
@@ -865,7 +863,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
           {/* Export CSV */}
           <button
             onClick={handleExportCSV}
-            className="flex items-center space-x-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-semibold"
+            className="flex items-center space-x-1.5 px-3 py-2 bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 dark:hover:bg-slate-600 text-white rounded-xl text-xs font-semibold"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export CSV</span>
@@ -875,7 +873,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
           {['admin', 'pharmacist'].includes(userRole) && (
             <button
               onClick={() => setIsAddMedOpen(true)}
-              className="flex items-center space-x-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold border border-slate-300"
+              className="flex items-center space-x-1.5 px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>+ Add Medicine</span>
@@ -907,21 +905,21 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
       </div>
 
       {/* Color-Coded Stock Level Legend & Stat Cards */}
-      <div className="bg-slate-100/80 p-3 rounded-2xl border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center space-x-2 font-semibold text-slate-700">
-          <SlidersHorizontal className="w-4 h-4 text-blue-600" />
+      <div className="bg-slate-100/80 dark:bg-slate-900/80 p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center space-x-2 font-semibold text-slate-700 dark:text-slate-300">
+          <SlidersHorizontal className="w-4 h-4 text-blue-600 dark:text-blue-400" />
           <span>Color-Coded Stock Level Alerts:</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 font-semibold text-xs">
+          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-semibold text-xs">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
             <span>Green: In Stock (&gt; Reorder)</span>
           </span>
-          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 font-semibold text-xs">
+          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 font-semibold text-xs">
             <span className="w-2.5 h-2.5 rounded-full bg-amber-600" />
             <span>Amber: Low Stock Alert (&le; Reorder)</span>
           </span>
-          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-rose-100 text-rose-900 border border-rose-300 font-semibold text-xs">
+          <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 font-semibold text-xs">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse" />
             <span>Red: Critical Low Alert (&le; 5 or Depleted)</span>
           </span>
@@ -934,93 +932,93 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
           onClick={() => setStockStatusFilter('all')}
           className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
             stockStatusFilter === 'all'
-              ? 'bg-blue-50/70 border-blue-300 shadow-xs'
-              : 'bg-white border-slate-200/80 hover:border-slate-300'
+              ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-300 dark:border-blue-700 shadow-xs'
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
             <span>Formulations</span>
-            <Pill className="w-3.5 h-3.5 text-blue-600" />
+            <Pill className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
           </div>
-          <div className="text-xl font-bold text-slate-900 font-mono">{summaryMetrics.total}</div>
-          <div className="text-[10px] text-slate-400 mt-0.5">{summaryMetrics.totalUnits} total units</div>
+          <div className="text-xl font-bold text-slate-900 dark:text-slate-100 font-mono">{summaryMetrics.total}</div>
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">{summaryMetrics.totalUnits} total units</div>
         </div>
 
         <div
           onClick={() => setStockStatusFilter('critical')}
           className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
             stockStatusFilter === 'critical'
-              ? 'bg-rose-50 border-rose-300 shadow-xs'
+              ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700 shadow-xs'
               : summaryMetrics.critical > 0
-              ? 'bg-rose-50/40 border-rose-200 hover:bg-rose-50/70'
-              : 'bg-white border-slate-200/80'
+              ? 'bg-rose-50/40 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800 hover:bg-rose-50/70 dark:hover:bg-rose-950/50'
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-rose-600 font-semibold mb-1">
+          <div className="flex items-center justify-between text-xs text-rose-600 dark:text-rose-400 font-semibold mb-1">
             <span className="flex items-center space-x-1">
               {summaryMetrics.critical > 0 && <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />}
               <span>Red: Critical (&le;5)</span>
             </span>
-            <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
           </div>
-          <div className="text-xl font-bold text-rose-600 font-mono">{summaryMetrics.critical}</div>
-          <div className="text-[10px] text-rose-500 mt-0.5">Immediate restock needed</div>
+          <div className="text-xl font-bold text-rose-600 dark:text-rose-400 font-mono">{summaryMetrics.critical}</div>
+          <div className="text-[10px] text-rose-500 dark:text-rose-400 mt-0.5">Immediate restock needed</div>
         </div>
 
         <div
           onClick={() => setStockStatusFilter('low')}
           className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
             stockStatusFilter === 'low'
-              ? 'bg-amber-50 border-amber-300 shadow-xs'
-              : 'bg-white border-slate-200/80 hover:border-slate-300'
+              ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700 shadow-xs'
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-amber-700 font-semibold mb-1">
+          <div className="flex items-center justify-between text-xs text-amber-700 dark:text-amber-400 font-semibold mb-1">
             <span>Amber: Low Stock</span>
-            <AlertCircle className="w-3.5 h-3.5 text-amber-600" />
+            <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
           </div>
-          <div className="text-xl font-bold text-amber-600 font-mono">{summaryMetrics.low}</div>
-          <div className="text-[10px] text-amber-600 mt-0.5">&le; Threshold limit</div>
+          <div className="text-xl font-bold text-amber-600 dark:text-amber-400 font-mono">{summaryMetrics.low}</div>
+          <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">&le; Threshold limit</div>
         </div>
 
         <div
           onClick={() => setStockStatusFilter('instock')}
           className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
             stockStatusFilter === 'instock'
-              ? 'bg-emerald-50 border-emerald-300 shadow-xs'
-              : 'bg-white border-slate-200/80 hover:border-slate-300'
+              ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700 shadow-xs'
+              : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
           }`}
         >
-          <div className="flex items-center justify-between text-xs text-emerald-700 font-semibold mb-1">
+          <div className="flex items-center justify-between text-xs text-emerald-700 dark:text-emerald-400 font-semibold mb-1">
             <span>Green: Optimal</span>
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-xl font-bold text-emerald-600 font-mono">{summaryMetrics.optimal}</div>
-          <div className="text-[10px] text-emerald-600 mt-0.5">&gt; Threshold safety</div>
+          <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">{summaryMetrics.optimal}</div>
+          <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5">&gt; Threshold safety</div>
         </div>
 
         <div
           onClick={() => setActiveTab('batches')}
-          className="p-3.5 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 transition-all cursor-pointer"
+          className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
             <span>Expiring &le;60d</span>
             <Clock className="w-3.5 h-3.5 text-amber-500" />
           </div>
-          <div className="text-xl font-bold text-slate-900 font-mono">{summaryMetrics.expiring}</div>
-          <div className="text-[10px] text-slate-400 mt-0.5">FEFO priority batch</div>
+          <div className="text-xl font-bold text-slate-900 dark:text-slate-100 font-mono">{summaryMetrics.expiring}</div>
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">FEFO priority batch</div>
         </div>
 
         <div
           onClick={() => setActiveTab('dispense')}
-          className="p-3.5 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 transition-all cursor-pointer"
+          className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-all cursor-pointer"
         >
-          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
             <span>Pending Rx</span>
-            <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
+            <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
           </div>
-          <div className="text-xl font-bold text-slate-900 font-mono">{summaryMetrics.pendingRx}</div>
-          <div className="text-[10px] text-slate-400 mt-0.5">Awaiting dispense</div>
+          <div className="text-xl font-bold text-slate-900 dark:text-slate-100 font-mono">{summaryMetrics.pendingRx}</div>
+          <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">Awaiting dispense</div>
         </div>
       </div>
 
@@ -1031,7 +1029,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="p-4 bg-gradient-to-r from-rose-50 via-amber-50 to-rose-50 border border-rose-300 rounded-2xl shadow-xs"
+            className="p-4 bg-gradient-to-r from-rose-50 via-amber-50 to-rose-50 dark:from-rose-950/60 dark:via-amber-950/40 dark:to-rose-950/60 border border-rose-300 dark:border-rose-800 rounded-2xl shadow-xs"
           >
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-start space-x-3">
@@ -1040,14 +1038,14 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                 </div>
                 <div>
                   <div className="flex items-center space-x-2">
-                    <h4 className="font-bold text-sm text-rose-900">
+                    <h4 className="font-bold text-sm text-rose-900 dark:text-rose-200">
                       🔴 Real-Time Low-Stock Warnings ({criticalItems.length} {criticalItems.length === 1 ? 'item' : 'items'})
                     </h4>
-                    <span className="text-[10px] font-bold uppercase bg-rose-200 text-rose-800 px-2 py-0.5 rounded-full">
+                    <span className="text-[10px] font-bold uppercase bg-rose-200 dark:bg-rose-900 text-rose-800 dark:text-rose-200 px-2 py-0.5 rounded-full">
                       WebSocket Live Push Active
                     </span>
                   </div>
-                  <p className="text-xs text-rose-700 mt-0.5">
+                  <p className="text-xs text-rose-700 dark:text-rose-300 mt-0.5">
                     The following medication items are depleted or below critical safety threshold. Dispensing will fail or disrupt clinical care.
                   </p>
                   <div className="flex flex-wrap gap-2 mt-2">
@@ -1057,22 +1055,22 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                         <span
                           key={med.id}
                           onClick={() => openReceiveBatchForMed(med)}
-                          className={`inline-flex items-center space-x-1.5 px-2.5 py-1 border rounded-lg text-xs font-semibold shadow-2xs hover:bg-white cursor-pointer transition-colors ${
+                          className={`inline-flex items-center space-x-1.5 px-2.5 py-1 border rounded-lg text-xs font-semibold shadow-2xs hover:bg-white dark:hover:bg-slate-800 cursor-pointer transition-colors ${
                             isCrit
-                              ? 'bg-rose-100 text-rose-900 border-rose-300'
-                              : 'bg-amber-100 text-amber-900 border-amber-300'
+                              ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-200 border-rose-300 dark:border-rose-700'
+                              : 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
                           }`}
                           title="Click to receive restock batch"
                         >
                           <span className={`w-2 h-2 rounded-full ${isCrit ? 'bg-rose-600 animate-pulse' : 'bg-amber-600'}`} />
                           <span>{med.name}</span>
                           <strong className="font-mono">{med.total_quantity} {med.unit}</strong>
-                          <span className="text-slate-400 text-[10px]">(&le;{med.reorder_level})</span>
+                          <span className="text-slate-400 dark:text-slate-500 text-[10px]">(&le;{med.reorder_level})</span>
                         </span>
                       );
                     })}
                     {criticalItems.length > 5 && (
-                      <span className="text-xs font-semibold text-rose-700 self-center">
+                      <span className="text-xs font-semibold text-rose-700 dark:text-rose-300 self-center">
                         +{criticalItems.length - 5} more
                       </span>
                     )}
@@ -1083,7 +1081,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
               <div className="flex items-center space-x-2 shrink-0">
                 <button
                   onClick={() => setStockStatusFilter('critical')}
-                  className="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-800 font-semibold text-xs rounded-xl transition-colors"
+                  className="px-3 py-1.5 bg-rose-100 dark:bg-rose-950/80 hover:bg-rose-200 dark:hover:bg-rose-900 text-rose-800 dark:text-rose-200 font-semibold text-xs rounded-xl transition-colors"
                 >
                   Filter Red Alerts
                 </button>
@@ -1102,7 +1100,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
       </AnimatePresence>
 
       {/* Navigation Sub-Tabs */}
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs flex items-center space-x-1 overflow-x-auto">
+      <div className="bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex items-center space-x-1 overflow-x-auto">
         {[
           { id: 'inventory', label: `Stock Formulations (${summaryMetrics.total})`, icon: Pill },
           { id: 'batches', label: `Batches & FEFO Expiry (${batches.length})`, icon: Layers },
@@ -1120,7 +1118,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
               className={`flex items-center space-x-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
                 isActive
                   ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  : 'bg-transparent text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -1132,24 +1130,24 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* TAB 1: INVENTORY & STOCK FORMULATIONS */}
       {activeTab === 'inventory' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
           {/* Search Bar & Category Filter Dropdown Toolbar */}
-          <div className="p-4 border-b border-slate-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
             <div className="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2">
               {/* Search Bar */}
               <div className="relative flex-1">
-                <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+                <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400 dark:text-slate-500" />
                 <input
                   type="text"
                   placeholder="Search by medication name, generic name, or SKU..."
                   value={internalSearch}
                   onChange={(e) => setInternalSearch(e.target.value)}
-                  className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium dark:text-slate-100 dark:placeholder-slate-400 focus:bg-white dark:focus:bg-slate-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
                 />
                 {internalSearch && (
                   <button
                     onClick={() => setInternalSearch('')}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                    className="absolute right-2.5 top-2.5 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1158,11 +1156,11 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
               {/* Filter Dropdown by Category (includes 'Antibiotics', 'Painkillers', 'Emergency', etc.) */}
               <div className="flex items-center space-x-1.5">
-                <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
                 <select
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-hidden focus:bg-white focus:ring-2 focus:ring-blue-500/20"
+                  className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-hidden focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-blue-500/20"
                 >
                   <option value="All">All Categories ({medicines.length})</option>
                   {allCategoryNames.map((catName) => {
@@ -1200,7 +1198,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                     stockStatusFilter === pill.id
                       ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
                 >
                   {pill.label}
@@ -1211,29 +1209,29 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
           {/* Active Filter Badges */}
           {(effectiveSearch || selectedCategory !== 'All' || stockStatusFilter !== 'all') && (
-            <div className="px-4 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between text-xs">
+            <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/70 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
               <div className="flex items-center space-x-2">
-                <span className="text-slate-500">Active Filters:</span>
+                <span className="text-slate-500 dark:text-slate-400">Active Filters:</span>
                 {effectiveSearch && (
-                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 font-medium text-[11px]">
+                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 font-medium text-[11px]">
                     <span>Search: "{effectiveSearch}"</span>
                     <button onClick={() => setInternalSearch('')}><X className="w-3 h-3" /></button>
                   </span>
                 )}
                 {selectedCategory !== 'All' && (
-                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 font-medium text-[11px]">
+                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 font-medium text-[11px]">
                     <span>Category: {selectedCategory}</span>
                     <button onClick={() => setSelectedCategory('All')}><X className="w-3 h-3" /></button>
                   </span>
                 )}
                 {stockStatusFilter !== 'all' && (
-                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-blue-100 text-blue-800 font-medium text-[11px]">
+                  <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 font-medium text-[11px]">
                     <span>Status: {stockStatusFilter}</span>
                     <button onClick={() => setStockStatusFilter('all')}><X className="w-3 h-3" /></button>
                   </span>
                 )}
               </div>
-              <span className="font-semibold text-slate-700">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
                 Showing {filteredMedicines.length} of {medicines.length} items
               </span>
             </div>
@@ -1243,7 +1241,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold text-xs uppercase">
+                <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-xs uppercase">
                   <th className="p-3.5 w-10 text-center"></th>
                   <th className="p-3.5">SKU / Code</th>
                   <th className="p-3.5">Medication & Generic</th>
@@ -1254,13 +1252,13 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   <th className="p-3.5 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredMedicines.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="p-12 text-center text-slate-400">
+                    <td colSpan={8} className="p-12 text-center text-slate-400 dark:text-slate-500">
                       <Pill className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                      <p className="font-semibold text-slate-600">No medications found matching your criteria</p>
-                      <p className="text-xs text-slate-400 mt-1">
+                      <p className="font-semibold text-slate-600 dark:text-slate-300">No medications found matching your criteria</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">
                         Try adjusting your search query, selecting another category, or clearing the status filter.
                       </p>
                     </td>
@@ -1274,7 +1272,6 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                     const isOut = med.total_quantity === 0;
                     const isCritical = (med.total_quantity <= 5 && !isOut) || isOut; // RED
                     const isLow = med.total_quantity <= med.reorder_level && !isCritical; // AMBER
-                    const isOptimal = med.total_quantity > med.reorder_level; // GREEN
                     const percent = Math.min(100, Math.round((med.total_quantity / Math.max(med.reorder_level * 2, 1)) * 100));
 
                     return (
@@ -1282,34 +1279,34 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                         <tr
                           className={`transition-all duration-300 ${
                             isRecentlyUpdated
-                              ? 'bg-blue-100/80 ring-2 ring-blue-500'
+                              ? 'bg-blue-100/80 dark:bg-blue-950/60 ring-2 ring-blue-500'
                               : isExpanded
-                              ? 'bg-blue-50/30'
+                              ? 'bg-blue-50/30 dark:bg-blue-950/30'
                               : isOut
-                              ? 'bg-rose-50/30 hover:bg-rose-50/50'
+                              ? 'bg-rose-50/30 dark:bg-rose-950/20 hover:bg-rose-50/50 dark:hover:bg-rose-950/35'
                               : isCritical
-                              ? 'bg-rose-50/20 hover:bg-rose-50/40'
+                              ? 'bg-rose-50/20 dark:bg-rose-950/15 hover:bg-rose-50/40 dark:hover:bg-rose-950/30'
                               : isLow
-                              ? 'bg-amber-50/20 hover:bg-amber-50/40'
-                              : 'hover:bg-slate-50/80'
+                              ? 'bg-amber-50/20 dark:bg-amber-950/15 hover:bg-amber-50/40 dark:hover:bg-amber-950/30'
+                              : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40'
                           }`}
                         >
                           <td className="p-3.5 text-center">
                             <button
                               onClick={() => toggleMedBatches(med.id)}
-                              className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200"
+                              className="p-1 rounded-md text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700"
                               title={isExpanded ? 'Hide Batches' : 'View Batches'}
                             >
                               {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
                             </button>
                           </td>
 
-                          <td className="p-3.5 font-mono text-xs font-semibold text-blue-600">
+                          <td className="p-3.5 font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">
                             {med.sku}
                           </td>
 
                           <td className="p-3.5">
-                            <div className="font-semibold text-slate-900 text-xs flex items-center space-x-1.5">
+                            <div className="font-semibold text-slate-900 dark:text-slate-100 text-xs flex items-center space-x-1.5">
                               <span>{med.name}</span>
                               {isRecentlyUpdated && (
                                 <span className="inline-flex items-center space-x-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-blue-600 text-white animate-pulse">
@@ -1319,19 +1316,19 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                               )}
                             </div>
                             {med.generic_name && (
-                              <div className="text-[11px] text-slate-500 italic">{med.generic_name}</div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 italic">{med.generic_name}</div>
                             )}
                           </td>
 
-                          <td className="p-3.5 text-xs text-slate-600">
-                            <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md font-medium">
+                          <td className="p-3.5 text-xs text-slate-600 dark:text-slate-300">
+                            <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md font-medium">
                               {med.category_name || 'General'}
                             </span>
                           </td>
 
-                          <td className="p-3.5 text-xs text-right font-mono font-medium text-slate-800">
+                          <td className="p-3.5 text-xs text-right font-mono font-medium text-slate-800 dark:text-slate-200">
                             ${Number(med.unit_price).toFixed(2)}
-                            <span className="text-[10px] text-slate-400 block">per {med.unit}</span>
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500 block">per {med.unit}</span>
                           </td>
 
                           {/* Stock Level with Visual Progress Bar */}
@@ -1339,16 +1336,16 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                             <div className="flex items-center justify-between font-semibold mb-1">
                               <span
                                 className={`font-mono text-xs font-bold ${
-                                  isCritical ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-emerald-700'
+                                  isCritical ? 'text-rose-600 dark:text-rose-400' : isLow ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
                                 }`}
                               >
                                 {med.total_quantity} {med.unit}
                               </span>
-                              <span className="text-[10px] text-slate-400 font-medium">
+                              <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
                                 Reorder: {med.reorder_level}
                               </span>
                             </div>
-                            <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                            <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
                               <div
                                 className={`h-full rounded-full transition-all duration-500 ${
                                   isCritical
@@ -1365,22 +1362,22 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                           {/* Color-Coded Alert Badges (Green / Amber / Red) */}
                           <td className="p-3.5 text-center">
                             {isOut ? (
-                              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-900 border border-rose-300 shadow-2xs">
+                              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 shadow-2xs">
                                 <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping" />
                                 <span>Red: Out of Stock</span>
                               </span>
                             ) : isCritical ? (
-                              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 text-rose-900 border border-rose-300 shadow-2xs">
+                              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/70 text-rose-900 dark:text-rose-300 border border-rose-300 dark:border-rose-800 shadow-2xs">
                                 <span className="w-2 h-2 rounded-full bg-rose-600 animate-pulse" />
                                 <span>Red: Critical Low (&le;5)</span>
                               </span>
                             ) : isLow ? (
-                              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-300 border border-amber-300 dark:border-amber-800 shadow-2xs">
                                 <span className="w-2 h-2 rounded-full bg-amber-600" />
                                 <span>Amber: Low Stock</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
+                              <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 shadow-2xs">
                                 <span className="w-2 h-2 rounded-full bg-emerald-600" />
                                 <span>Green: In Stock</span>
                               </span>
@@ -1392,21 +1389,21 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                             <div className="flex items-center justify-end space-x-1.5">
                               <button
                                 onClick={() => openReceiveBatchForMed(med)}
-                                className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition-colors"
+                                className="px-2.5 py-1 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 text-xs font-semibold rounded-lg transition-colors"
                                 title="Receive stock batch"
                               >
                                 + Batch
                               </button>
                               <button
                                 onClick={() => openAdjustStockForMed(med)}
-                                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+                                className="px-2.5 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold rounded-lg transition-colors"
                                 title="Adjust inventory count"
                               >
                                 Adjust
                               </button>
                               <button
                                 onClick={() => openEditReorderForMed(med)}
-                                className="p-1 text-slate-400 hover:text-slate-700 rounded-md"
+                                className="p-1 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 rounded-md"
                                 title="Edit reorder threshold & price"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1417,24 +1414,24 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
                         {/* Collapsible Batch Drawer */}
                         {isExpanded && (
-                          <tr className="bg-slate-50/70 border-b border-slate-200">
+                          <tr className="bg-slate-50/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800">
                             <td colSpan={8} className="p-4 pl-12">
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between">
-                                  <h5 className="font-bold text-xs text-slate-700 flex items-center space-x-1.5">
-                                    <Layers className="w-3.5 h-3.5 text-blue-600" />
+                                  <h5 className="font-bold text-xs text-slate-700 dark:text-slate-300 flex items-center space-x-1.5">
+                                    <Layers className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                                     <span>FEFO Batches for {med.name} ({medBatches.length} {medBatches.length === 1 ? 'batch' : 'batches'})</span>
                                   </h5>
                                   <button
                                     onClick={() => openReceiveBatchForMed(med)}
-                                    className="text-xs font-semibold text-blue-600 hover:underline"
+                                    className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
                                   >
                                     + Add New Batch
                                   </button>
                                 </div>
 
                                 {medBatches.length === 0 ? (
-                                  <p className="text-xs text-slate-400 italic">No batches recorded for this medicine.</p>
+                                  <p className="text-xs text-slate-400 dark:text-slate-500 italic">No batches recorded for this medicine.</p>
                                 ) : (
                                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
                                     {medBatches.map((b) => {
@@ -1445,27 +1442,27 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                                           key={b.id}
                                           className={`p-3 rounded-xl border text-xs space-y-1 ${
                                             isPast
-                                              ? 'bg-rose-50/60 border-rose-200'
+                                              ? 'bg-rose-50/60 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800'
                                               : isExpiring
-                                              ? 'bg-amber-50/60 border-amber-200'
-                                              : 'bg-white border-slate-200'
+                                              ? 'bg-amber-50/60 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'
+                                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
                                           }`}
                                         >
                                           <div className="flex items-center justify-between font-mono font-semibold">
-                                            <span className="text-slate-900">{b.batch_number}</span>
-                                            <span className={isPast ? 'text-rose-700' : isExpiring ? 'text-amber-700' : 'text-slate-600'}>
+                                            <span className="text-slate-900 dark:text-slate-100">{b.batch_number}</span>
+                                            <span className={isPast ? 'text-rose-700 dark:text-rose-400' : isExpiring ? 'text-amber-700 dark:text-amber-400' : 'text-slate-600 dark:text-slate-300'}>
                                               {b.quantity_available} / {b.quantity_received} {med.unit}
                                             </span>
                                           </div>
-                                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                                             <span>Expires: {b.expiry_date}</span>
-                                            <span className="font-medium text-slate-700">Cost: ${b.cost_price}</span>
+                                            <span className="font-medium text-slate-700 dark:text-slate-300">Cost: ${b.cost_price}</span>
                                           </div>
                                           {isPast && (
-                                            <div className="text-[10px] font-bold text-rose-700 uppercase">Expired — Do not dispense</div>
+                                            <div className="text-[10px] font-bold text-rose-700 dark:text-rose-400 uppercase">Expired — Do not dispense</div>
                                           )}
                                           {isExpiring && !isPast && (
-                                            <div className="text-[10px] font-semibold text-amber-700">Expiring soon (&le;60 days)</div>
+                                            <div className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">Expiring soon (&le;60 days)</div>
                                           )}
                                         </div>
                                       );
@@ -1488,11 +1485,11 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* TAB 2: BATCHES & FEFO EXPIRY TRACKER */}
       {activeTab === 'batches' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <div>
-              <h3 className="font-bold text-slate-900 text-base">FEFO Batch Management (First-Expired, First-Out)</h3>
-              <p className="text-xs text-slate-500">
+              <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">FEFO Batch Management (First-Expired, First-Out)</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Sorted chronologically by expiry date. Dispensing system automatically drains earliest unexpired batches first.
               </p>
             </div>
@@ -1507,7 +1504,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold text-xs uppercase">
+                <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-xs uppercase">
                   <th className="p-3.5">Batch Number</th>
                   <th className="p-3.5">Medication</th>
                   <th className="p-3.5">Expiry Date</th>
@@ -1517,35 +1514,35 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   <th className="p-3.5 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {batches.map((b) => {
                   const expiryTimestamp = new Date(b.expiry_date).getTime();
                   const isPast = expiryTimestamp < Date.now();
                   const isExpiring = !isPast && expiryTimestamp - Date.now() <= 60 * 24 * 60 * 60 * 1000;
 
                   return (
-                    <tr key={b.id} className={isPast ? 'bg-rose-50/30' : isExpiring ? 'bg-amber-50/30' : 'hover:bg-slate-50'}>
-                      <td className="p-3.5 font-mono text-xs font-semibold text-slate-900">{b.batch_number}</td>
+                    <tr key={b.id} className={isPast ? 'bg-rose-50/30 dark:bg-rose-950/20' : isExpiring ? 'bg-amber-50/30 dark:bg-amber-950/20' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}>
+                      <td className="p-3.5 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{b.batch_number}</td>
                       <td className="p-3.5 text-xs">
-                        <div className="font-semibold text-slate-900">{b.medicine_name}</div>
-                        <div className="text-[11px] text-slate-500 font-mono">{b.sku}</div>
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">{b.medicine_name}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{b.sku}</div>
                       </td>
-                      <td className="p-3.5 text-xs font-mono text-slate-700">{b.expiry_date}</td>
-                      <td className="p-3.5 text-xs font-mono text-right text-slate-900">
+                      <td className="p-3.5 text-xs font-mono text-slate-700 dark:text-slate-300">{b.expiry_date}</td>
+                      <td className="p-3.5 text-xs font-mono text-right text-slate-900 dark:text-slate-100">
                         <strong>{b.quantity_available}</strong> / {b.quantity_received} {b.unit || ''}
                       </td>
-                      <td className="p-3.5 text-xs font-mono text-right text-slate-700">${b.cost_price}</td>
+                      <td className="p-3.5 text-xs font-mono text-right text-slate-700 dark:text-slate-300">${b.cost_price}</td>
                       <td className="p-3.5 text-center">
                         {isPast ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300">
                             Expired
                           </span>
                         ) : isExpiring ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
                             Expiring &le;60d
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300">
                             Active
                           </span>
                         )}
@@ -1556,7 +1553,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                             const med = medicines.find((m) => m.id === b.medicine_id);
                             if (med) openAdjustStockForMed(med);
                           }}
-                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                          className="px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg"
                         >
                           Adjust
                         </button>
@@ -1572,10 +1569,10 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* TAB 3: DISPENSE QUEUE */}
       {activeTab === 'dispense' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-slate-100">
-            <h3 className="font-bold text-slate-900 text-base">Prescription Dispensing Queue</h3>
-            <p className="text-xs text-slate-500">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-5 border-b border-slate-100 dark:border-slate-800">
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">Prescription Dispensing Queue</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Clinical prescriptions issued by attending doctors. Dispensing atomically deducts batch stock and creates the pharmacy invoice.
             </p>
           </div>
@@ -1583,7 +1580,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold text-xs uppercase">
+                <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-xs uppercase">
                   <th className="p-3.5">Rx Reference</th>
                   <th className="p-3.5">Patient</th>
                   <th className="p-3.5">Prescriber</th>
@@ -1592,10 +1589,10 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   <th className="p-3.5 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {prescriptions.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-12 text-center text-slate-400">
+                    <td colSpan={6} className="p-12 text-center text-slate-400 dark:text-slate-500">
                       No prescriptions found in queue.
                     </td>
                   </tr>
@@ -1603,19 +1600,19 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   prescriptions.map((rx) => {
                     const isDispensed = ['Dispensed', 'Completed'].includes(rx.status);
                     return (
-                      <tr key={rx.id} className="hover:bg-slate-50">
-                        <td className="p-3.5 font-mono text-xs font-semibold text-blue-600">{rx.prescription_ref}</td>
+                      <tr key={rx.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="p-3.5 font-mono text-xs font-semibold text-blue-600 dark:text-blue-400">{rx.prescription_ref}</td>
                         <td className="p-3.5 text-xs">
-                          <div className="font-semibold text-slate-900">{rx.patient_name}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">{rx.patient_code}</div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{rx.patient_name}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{rx.patient_code}</div>
                         </td>
-                        <td className="p-3.5 text-xs text-slate-700">{rx.doctor_name}</td>
-                        <td className="p-3.5 text-xs text-slate-700">
+                        <td className="p-3.5 text-xs text-slate-700 dark:text-slate-300">{rx.doctor_name}</td>
+                        <td className="p-3.5 text-xs text-slate-700 dark:text-slate-300">
                           <div className="space-y-1">
                             {rx.items.map((i) => (
                               <div key={i.id} className="flex items-center space-x-1.5">
-                                <span className="font-semibold text-slate-800">{i.medicine_name}</span>
-                                <span className="text-slate-500">({i.dosage}, {i.frequency}) &times; {i.quantity}</span>
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">{i.medicine_name}</span>
+                                <span className="text-slate-500 dark:text-slate-400">({i.dosage}, {i.frequency}) &times; {i.quantity}</span>
                               </div>
                             ))}
                           </div>
@@ -1623,7 +1620,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                         <td className="p-3.5 text-center">
                           <span
                             className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                              isDispensed ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'
+                              isDispensed ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : 'bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300'
                             }`}
                           >
                             {rx.status}
@@ -1638,7 +1635,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                               Dispense & Bill
                             </button>
                           ) : (
-                            <span className="text-xs text-slate-400">Completed</span>
+                            <span className="text-xs text-slate-400 dark:text-slate-500">Completed</span>
                           )}
                         </td>
                       </tr>
@@ -1653,32 +1650,32 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* TAB 4: REFILLS */}
       {activeTab === 'refills' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-slate-100">
-            <h3 className="font-bold text-slate-900 text-base">Patient Prescription Refill Requests</h3>
-            <p className="text-xs text-slate-500">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-5 border-b border-slate-100 dark:border-slate-800">
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">Patient Prescription Refill Requests</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Refill requests initiated by patients via patient portal. Pharmacists review and approve or reject.
             </p>
           </div>
 
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {refills.length === 0 ? (
-              <div className="p-12 text-center text-slate-400 text-xs">No pending refill requests.</div>
+              <div className="p-12 text-center text-slate-400 dark:text-slate-500 text-xs">No pending refill requests.</div>
             ) : (
               refills.map((rf) => (
-                <div key={rf.id} className="p-4 flex items-center justify-between hover:bg-slate-50">
+                <div key={rf.id} className="p-4 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   <div className="space-y-1">
                     <div className="flex items-center space-x-2">
-                      <span className="font-mono text-xs font-bold text-blue-600">{rf.prescription_ref}</span>
-                      <span className="text-xs font-semibold text-slate-900">&middot; {rf.patient_name}</span>
+                      <span className="font-mono text-xs font-bold text-blue-600 dark:text-blue-400">{rf.prescription_ref}</span>
+                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">&middot; {rf.patient_name}</span>
                     </div>
-                    <div className="text-xs text-slate-500">{rf.notes || 'Routine maintenance refill'} &middot; {rf.created_at}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">{rf.notes || 'Routine maintenance refill'} &middot; {rf.created_at}</div>
                   </div>
 
                   <div className="flex items-center space-x-2">
                     <span
                       className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                        rf.status === 'Approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        rf.status === 'Approved' ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300' : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
                       }`}
                     >
                       {rf.status}
@@ -1701,10 +1698,10 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* TAB 5: MOVEMENTS LEDGER */}
       {activeTab === 'movements' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-slate-100">
-            <h3 className="font-bold text-slate-900 text-base">Stock Movement Audit Trail</h3>
-            <p className="text-xs text-slate-500">
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-5 border-b border-slate-100 dark:border-slate-800">
+            <h3 className="font-bold text-slate-900 dark:text-slate-100 text-base">Stock Movement Audit Trail</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Complete chronological audit ledger of stock additions, prescription deductions, and adjustments.
             </p>
           </div>
@@ -1712,7 +1709,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-semibold text-xs uppercase">
+                <tr className="bg-slate-50 dark:bg-slate-800/70 border-b border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold text-xs uppercase">
                   <th className="p-3.5">ID</th>
                   <th className="p-3.5">Medication</th>
                   <th className="p-3.5">Movement Type</th>
@@ -1722,10 +1719,10 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   <th className="p-3.5">Timestamp</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {movements.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-12 text-center text-slate-400">
+                    <td colSpan={7} className="p-12 text-center text-slate-400 dark:text-slate-500">
                       No stock movements recorded yet.
                     </td>
                   </tr>
@@ -1733,26 +1730,26 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   movements.map((mov) => {
                     const isPositive = mov.quantity_delta > 0;
                     return (
-                      <tr key={mov.id} className="hover:bg-slate-50">
-                        <td className="p-3.5 font-mono text-xs text-slate-500">#{mov.id}</td>
+                      <tr key={mov.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="p-3.5 font-mono text-xs text-slate-500 dark:text-slate-400">#{mov.id}</td>
                         <td className="p-3.5 text-xs">
-                          <div className="font-semibold text-slate-900">{mov.medicine_name}</div>
-                          <div className="text-[11px] text-slate-500 font-mono">{mov.sku}</div>
+                          <div className="font-semibold text-slate-900 dark:text-slate-100">{mov.medicine_name}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">{mov.sku}</div>
                         </td>
-                        <td className="p-3.5 text-xs font-medium text-slate-700">{mov.movement_type}</td>
+                        <td className="p-3.5 text-xs font-medium text-slate-700 dark:text-slate-300">{mov.movement_type}</td>
                         <td className="p-3.5 text-xs text-right font-mono font-bold">
                           <span
                             className={`inline-flex items-center space-x-1 ${
-                              isPositive ? 'text-emerald-700' : 'text-rose-700'
+                              isPositive ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'
                             }`}
                           >
                             {isPositive ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
                             <span>{isPositive ? `+${mov.quantity_delta}` : mov.quantity_delta} {mov.unit}</span>
                           </span>
                         </td>
-                        <td className="p-3.5 text-xs font-mono text-slate-600">{mov.batch_number || '—'}</td>
-                        <td className="p-3.5 text-xs text-slate-700">{mov.actor_name || 'System'}</td>
-                        <td className="p-3.5 text-xs font-mono text-slate-500">{mov.created_at}</td>
+                        <td className="p-3.5 text-xs font-mono text-slate-600 dark:text-slate-300">{mov.batch_number || '—'}</td>
+                        <td className="p-3.5 text-xs text-slate-700 dark:text-slate-300">{mov.actor_name || 'System'}</td>
+                        <td className="p-3.5 text-xs font-mono text-slate-500 dark:text-slate-400">{mov.created_at}</td>
                       </tr>
                     );
                   })
@@ -1776,14 +1773,14 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* MODAL: ADD MEDICINE */}
       {isAddMedOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-100 space-y-4">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-100 dark:border-slate-800 space-y-4 text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-lg text-slate-900">Add Medication to Formulary</h3>
-                <p className="text-xs text-slate-500">Register a new drug into the hospital catalogue</p>
+                <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100">Add Medication to Formulary</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Register a new drug into the hospital catalogue</p>
               </div>
-              <button onClick={() => setIsAddMedOpen(false)} className="p-1 text-slate-400 hover:text-slate-700">
+              <button onClick={() => setIsAddMedOpen(false)} className="p-1 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1791,22 +1788,22 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
             <form onSubmit={handleCreateMedicine} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">SKU / Code *</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">SKU / Code *</label>
                   <input
                     type="text"
                     required
                     placeholder="e.g. MED-045"
                     value={newMedForm.sku}
                     onChange={(e) => setNewMedForm({ ...newMedForm, sku: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Category</label>
                   <select
                     value={newMedForm.category_id}
                     onChange={(e) => setNewMedForm({ ...newMedForm, category_id: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                   >
                     <option value="">General</option>
                     {categories.map((c) => (
@@ -1817,35 +1814,35 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Brand / Medication Name *</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Brand / Medication Name *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Amoxicillin 500mg"
                   value={newMedForm.name}
                   onChange={(e) => setNewMedForm({ ...newMedForm, name: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs font-semibold"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Generic Name</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Generic Name</label>
                 <input
                   type="text"
                   placeholder="e.g. Amoxicillin Trihydrate"
                   value={newMedForm.generic_name}
                   onChange={(e) => setNewMedForm({ ...newMedForm, generic_name: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs font-semibold"
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Unit</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Unit</label>
                   <select
                     value={newMedForm.unit}
                     onChange={(e) => setNewMedForm({ ...newMedForm, unit: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                   >
                     <option value="Tablet">Tablet</option>
                     <option value="Capsule">Capsule</option>
@@ -1857,7 +1854,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Unit Price ($) *</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Unit Price ($) *</label>
                   <input
                     type="number"
                     step="0.01"
@@ -1865,18 +1862,18 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                     required
                     value={newMedForm.unit_price}
                     onChange={(e) => setNewMedForm({ ...newMedForm, unit_price: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Reorder Level *</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Reorder Level *</label>
                   <input
                     type="number"
                     min="1"
                     required
                     value={newMedForm.reorder_level}
                     onChange={(e) => setNewMedForm({ ...newMedForm, reorder_level: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                   />
                 </div>
               </div>
@@ -1885,7 +1882,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsAddMedOpen(false)}
-                  className="flex-1 py-2.5 bg-slate-100 text-slate-700 font-semibold text-xs rounded-xl"
+                  className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl"
                 >
                   Cancel
                 </button>
@@ -1903,26 +1900,26 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* MODAL: RECEIVE STOCK BATCH */}
       {isReceiveBatchOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-100 space-y-4">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-100 dark:border-slate-800 space-y-4 text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-lg text-slate-900">Receive Medication Batch</h3>
-                <p className="text-xs text-slate-500">Inbound batch intake with FEFO expiry tracking</p>
+                <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100">Receive Medication Batch</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Inbound batch intake with FEFO expiry tracking</p>
               </div>
-              <button onClick={() => setIsReceiveBatchOpen(false)} className="p-1 text-slate-400 hover:text-slate-700">
+              <button onClick={() => setIsReceiveBatchOpen(false)} className="p-1 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleReceiveBatch} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Select Medication *</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Select Medication *</label>
                 <select
                   required
                   value={batchForm.medicine_id}
                   onChange={(e) => setBatchForm({ ...batchForm, medicine_id: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                 >
                   <option value="" disabled>Select medication formulation...</option>
                   {medicines.map((m) => (
@@ -1936,7 +1933,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-600">Batch Number *</label>
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Batch Number *</label>
                     <button
                       type="button"
                       onClick={() =>
@@ -1945,7 +1942,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                           batch_number: `BCH-${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`,
                         })
                       }
-                      className="text-[10px] text-blue-600 hover:underline"
+                      className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline"
                     >
                       Generate
                     </button>
@@ -1956,42 +1953,42 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                     placeholder="BCH-202611-1234"
                     value={batchForm.batch_number}
                     onChange={(e) => setBatchForm({ ...batchForm, batch_number: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold font-mono"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs font-semibold font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Expiry Date *</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Expiry Date *</label>
                   <input
                     type="date"
                     required
                     value={batchForm.expiry_date}
                     onChange={(e) => setBatchForm({ ...batchForm, expiry_date: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold font-mono"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold font-mono"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Quantity Received *</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Quantity Received *</label>
                   <input
                     type="number"
                     min="1"
                     required
                     value={batchForm.quantity}
                     onChange={(e) => setBatchForm({ ...batchForm, quantity: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Unit Cost Price ($)</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Unit Cost Price ($)</label>
                   <input
                     type="number"
                     step="0.01"
                     min="0"
                     value={batchForm.cost_price}
                     onChange={(e) => setBatchForm({ ...batchForm, cost_price: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                   />
                 </div>
               </div>
@@ -2000,7 +1997,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsReceiveBatchOpen(false)}
-                  className="flex-1 py-2.5 bg-slate-100 text-slate-700 font-semibold text-xs rounded-xl"
+                  className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl"
                 >
                   Cancel
                 </button>
@@ -2018,21 +2015,21 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* MODAL: ADJUST STOCK */}
       {isAdjustStockOpen && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-100 space-y-4">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-lg w-full p-6 border border-slate-100 dark:border-slate-800 space-y-4 text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-lg text-slate-900">Inventory Stock Adjustment</h3>
-                <p className="text-xs text-slate-500">Record cycle-count reconciliation, damaged or written-off units</p>
+                <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100">Inventory Stock Adjustment</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Record cycle-count reconciliation, damaged or written-off units</p>
               </div>
-              <button onClick={() => setIsAdjustStockOpen(false)} className="p-1 text-slate-400 hover:text-slate-700">
+              <button onClick={() => setIsAdjustStockOpen(false)} className="p-1 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleAdjustStock} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Medication *</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Medication *</label>
                 <select
                   required
                   value={adjustForm.medicine_id}
@@ -2040,7 +2037,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                     const id = e.target.value;
                     setAdjustForm({ ...adjustForm, medicine_id: id, batch_id: '' });
                   }}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                 >
                   <option value="" disabled>Select medication...</option>
                   {medicines.map((m) => (
@@ -2053,11 +2050,11 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
               {adjustForm.medicine_id && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Target Batch (Optional)</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Target Batch (Optional)</label>
                   <select
                     value={adjustForm.batch_id}
                     onChange={(e) => setAdjustForm({ ...adjustForm, batch_id: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold font-mono"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold font-mono"
                   >
                     <option value="">General Adjustment (No specific batch)</option>
                     {batches
@@ -2073,7 +2070,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     Quantity Delta (+ / -) *
                   </label>
                   <input
@@ -2082,16 +2079,16 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                     placeholder="e.g. +10 or -5"
                     value={adjustForm.quantity_delta}
                     onChange={(e) => setAdjustForm({ ...adjustForm, quantity_delta: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold font-mono"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs font-semibold font-mono"
                   />
-                  <span className="text-[10px] text-slate-400">Use minus (-) for write-off</span>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500">Use minus (-) for write-off</span>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">Adjustment Reason *</label>
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Adjustment Reason *</label>
                   <select
                     value={adjustForm.reason}
                     onChange={(e) => setAdjustForm({ ...adjustForm, reason: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                   >
                     <option value="Physical Inventory Count">Physical Inventory Count</option>
                     <option value="Cycle Count Reconciliation">Cycle Count Reconciliation</option>
@@ -2103,13 +2100,13 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Justification / Audit Note</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Justification / Audit Note</label>
                 <textarea
                   rows={2}
                   placeholder="Required audit trail documentation for inventory change..."
                   value={adjustForm.notes}
                   onChange={(e) => setAdjustForm({ ...adjustForm, notes: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-xs"
                 />
               </div>
 
@@ -2117,7 +2114,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsAdjustStockOpen(false)}
-                  className="flex-1 py-2.5 bg-slate-100 text-slate-700 font-semibold text-xs rounded-xl"
+                  className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl"
                 >
                   Cancel
                 </button>
@@ -2135,21 +2132,21 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
 
       {/* MODAL: EDIT REORDER LEVEL & PRICE */}
       {isEditReorderOpen && selectedMedForAction && (
-        <div className="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-100 space-y-4">
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-sm w-full p-6 border border-slate-100 dark:border-slate-800 space-y-4 text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-bold text-lg text-slate-900">Edit Safety Threshold</h3>
-                <p className="text-xs text-blue-600 font-semibold">{selectedMedForAction.name} ({selectedMedForAction.sku})</p>
+                <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100">Edit Safety Threshold</h3>
+                <p className="text-xs text-blue-600 dark:text-blue-400 font-semibold">{selectedMedForAction.name} ({selectedMedForAction.sku})</p>
               </div>
-              <button onClick={() => setIsEditReorderOpen(false)} className="p-1 text-slate-400 hover:text-slate-700">
+              <button onClick={() => setIsEditReorderOpen(false)} className="p-1 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleSaveReorderLevel} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                   Reorder Level ({selectedMedForAction.unit})
                 </label>
                 <input
@@ -2158,15 +2155,15 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   required
                   value={reorderEditForm.reorder_level}
                   onChange={(e) => setReorderEditForm({ ...reorderEditForm, reorder_level: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                 />
-                <p className="text-[10px] text-slate-400 mt-1">
+                <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
                   When available stock drops below this number, a live WebSocket alert is pushed to dispensary staff.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Unit Selling Price ($)</label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Unit Selling Price ($)</label>
                 <input
                   type="number"
                   step="0.01"
@@ -2174,7 +2171,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                   required
                   value={reorderEditForm.unit_price}
                   onChange={(e) => setReorderEditForm({ ...reorderEditForm, unit_price: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-xl text-xs font-semibold"
                 />
               </div>
 
@@ -2182,7 +2179,7 @@ export const PharmacyInventoryPanel: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => setIsEditReorderOpen(false)}
-                  className="flex-1 py-2.5 bg-slate-100 text-slate-700 font-semibold text-xs rounded-xl"
+                  className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold text-xs rounded-xl"
                 >
                   Cancel
                 </button>
