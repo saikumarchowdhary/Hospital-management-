@@ -10,10 +10,76 @@ import {
   RefreshCw,
   AlertCircle,
   CheckCircle2,
+  Download,
+  Paperclip,
 } from 'lucide-react';
 import { useAppointments } from './hooks/useAppointments';
 import { useJoinWindow } from './hooks/useJoinWindow';
 import { fetchAvailableSlots } from './services/teleconsultApi';
+
+function formatLocalSlotDisplay(isoString) {
+  if (!isoString) return '--:--';
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return isoString;
+  const datePart = d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  const timePart = d.toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${datePart}, ${timePart}`;
+}
+
+function downloadIcsCalendar(appointment) {
+  if (!appointment?.slot_start) return;
+  const start = new Date(appointment.slot_start);
+  const end = appointment.slot_end
+    ? new Date(appointment.slot_end)
+    : new Date(start.getTime() + 30 * 60 * 1000);
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const formatIcsTime = (d) =>
+    `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
+
+  const startUtc = formatIcsTime(start);
+  const endUtc = formatIcsTime(end);
+  const nowUtc = formatIcsTime(new Date());
+  const ref = appointment.appointment_ref || `APT-${Date.now()}`;
+  const docTitle = appointment.doctor_name || 'CareLine Specialist';
+  const consultType = appointment.consultation_type ? appointment.consultation_type.toUpperCase() : 'CONSULTATION';
+
+  const icsLines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//CareLine HMS//Appointments//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${ref}@carelinehms.com`,
+    `DTSTAMP:${nowUtc}`,
+    `DTSTART:${startUtc}`,
+    `DTEND:${endUtc}`,
+    `SUMMARY:CareLine Consultation with Dr. ${docTitle} (${consultType})`,
+    `DESCRIPTION:Consultation Ref: ${ref}\\nDoctor: Dr. ${docTitle}\\nType: ${appointment.consultation_type || 'consultation'}\\nIssue: ${appointment.health_issue || 'Consultation'}\\nJoin call or visit clinic at scheduled time.`,
+    'STATUS:CONFIRMED',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+
+  const blob = new Blob([icsLines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.setAttribute('download', `appointment-${ref}.ics`);
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
 const STATUS_LABEL = {
   pending: 'Pending',
@@ -83,7 +149,7 @@ function AppointmentRowActions({
         </button>
       )}
 
-      {userRole !== 'patient' && ['pending', 'confirmed', 'booked'].includes(statusLower) && (
+      {['pending', 'confirmed', 'booked'].includes(statusLower) && (
         <button
           type="button"
           disabled={isBusy}
@@ -91,6 +157,18 @@ function AppointmentRowActions({
           className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold"
         >
           Reschedule
+        </button>
+      )}
+
+      {statusLower === 'confirmed' && (
+        <button
+          type="button"
+          onClick={() => downloadIcsCalendar(apt)}
+          className="px-2.5 py-1.5 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+          title="Download .ics Calendar Event"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Calendar</span>
         </button>
       )}
 
@@ -318,8 +396,15 @@ export function MyAppointments({
             const TypeIcon = typeMeta.icon;
             const statusLabel = STATUS_LABEL[apt.status] || apt.status;
             const slotDisplay = apt.slot_start
-              ? `${new Date(apt.slot_start).toISOString().slice(0, 10)} · ${new Date(apt.slot_start).toISOString().slice(11, 16)} UTC`
+              ? formatLocalSlotDisplay(apt.slot_start)
               : `${apt.appointment_date} · ${apt.appointment_time}`;
+
+            let attachedFiles = [];
+            try {
+              if (apt.attachments_json) {
+                attachedFiles = JSON.parse(apt.attachments_json);
+              }
+            } catch {}
 
             return (
               <div
@@ -337,7 +422,7 @@ export function MyAppointments({
                       {typeMeta.label}
                     </span>
                     <span>·</span>
-                    <span className="font-mono tabular-nums">{slotDisplay}</span>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">{slotDisplay}</span>
                     <span>·</span>
                     <span
                       className={`font-semibold ${
@@ -362,8 +447,25 @@ export function MyAppointments({
 
                   {(apt.health_issue || apt.reason) && (
                     <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                      {apt.health_issue || apt.reason}
+                      <strong className="text-slate-700 dark:text-slate-200 font-medium">Issue:</strong> {apt.health_issue || apt.reason}
                     </p>
+                  )}
+
+                  {Array.isArray(attachedFiles) && attachedFiles.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold inline-flex items-center gap-1">
+                        <Paperclip className="w-3 h-3 text-blue-500" />
+                        {attachedFiles.length} Attachment{attachedFiles.length > 1 ? 's' : ''}:
+                      </span>
+                      {attachedFiles.map((file, fIdx) => (
+                        <span
+                          key={fIdx}
+                          className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-md text-[10px] font-mono truncate max-w-xs"
+                        >
+                          {file.name || `Report ${fIdx + 1}`}
+                        </span>
+                      ))}
+                    </div>
                   )}
 
                   {apt.duration_seconds !== null && apt.duration_seconds !== undefined && (
@@ -493,25 +595,35 @@ export function MyAppointments({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">Available Slots (UTC)</label>
-              <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto">
-                {rescheduleSlots.map((slot) => (
-                  <button
-                    key={slot.slot_start}
-                    type="button"
-                    disabled={slot.is_booked}
-                    onClick={() => setRescheduleSelected(slot)}
-                    className={`py-2 px-2 rounded-lg text-xs font-mono font-semibold border ${
-                      slot.is_booked
-                        ? 'bg-slate-100 dark:bg-slate-800/40 text-slate-400 border-slate-200 dark:border-slate-800 line-through cursor-not-allowed'
-                        : rescheduleSelected?.slot_start === slot.slot_start
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                    }`}
-                  >
-                    {slot.label}
-                  </button>
-                ))}
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Available Time Slots</label>
+                <span className="text-[11px] text-slate-400">Local time</span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-48 overflow-y-auto">
+                {rescheduleSlots.map((slot) => {
+                  const isTaken = slot.is_booked || slot.is_past;
+                  const localSlotTime = new Date(slot.slot_start).toLocaleTimeString(undefined, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  });
+                  return (
+                    <button
+                      key={slot.slot_start}
+                      type="button"
+                      disabled={isTaken}
+                      onClick={() => setRescheduleSelected(slot)}
+                      className={`py-2 px-2 rounded-lg text-xs font-mono font-semibold border ${
+                        isTaken
+                          ? 'bg-slate-100 dark:bg-slate-800/40 text-slate-400 border-slate-200 dark:border-slate-800 line-through cursor-not-allowed'
+                          : rescheduleSelected?.slot_start === slot.slot_start
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {localSlotTime}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

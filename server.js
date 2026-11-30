@@ -34,7 +34,8 @@ import { createPublisherRouter } from './routes/publisher.js';
 import { createRadiologyRouter } from './routes/radiology.js';
 import { createReportsRouter } from './routes/reports.js';
 import { createIntegrationsRouter } from './routes/integrations.js';
-import { createTeleconsultRouter, markTeleconsultNoShows } from './routes/teleconsult.js';
+import { createTeleconsultRouter, markTeleconsultNoShows, processAppointmentReminders } from './routes/teleconsult.js';
+import { createFeedbackRouter } from './routes/feedback.js';
 import { EventBroker } from './services/events.js';
 import { BedNotificationBatcher } from './services/bedNotificationBatcher.js';
 import { attachWebSocketServer } from './services/websocket.js';
@@ -231,6 +232,7 @@ export function createHmsApp(options = {}) {
   app.use('/api/admin', createAdminRouter(db, authenticate, uploadDir, broker, upload));
   app.use('/api/department-admin', createDepartmentAdminRouter(db, broker, authenticate));
   app.use('/api/teleconsult', createTeleconsultRouter(db, broker, authenticate, jwtSecret));
+  app.use('/api/feedback', createFeedbackRouter(db, broker, authenticate));
 
   if (options.enableNoShowTimer !== false) {
     const noShowTimer = setInterval(() => {
@@ -241,6 +243,17 @@ export function createHmsApp(options = {}) {
       }
     }, Number(options.noShowIntervalMs || 60000));
     noShowTimer.unref?.();
+  }
+
+  if (options.enableReminderTimer !== false) {
+    const reminderTimer = setInterval(() => {
+      try {
+        processAppointmentReminders(db, broker);
+      } catch {
+        // Keep server resilient if reminder check hits a transient lock
+      }
+    }, Number(options.reminderIntervalMs || 60000));
+    reminderTimer.unref?.();
   }
 
   const distDir = path.join(__dirname, 'dist');

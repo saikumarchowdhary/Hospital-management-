@@ -40,6 +40,9 @@ ALTER TABLE public.appointments
   ADD COLUMN IF NOT EXISTS duration_seconds integer,
   ADD COLUMN IF NOT EXISTS consent_given boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS reschedule_reason text,
+  ADD COLUMN IF NOT EXISTS attachments_json jsonb DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS record_session boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS last_reminder_sent_at timestamptz,
   ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 -- Ensure strict enum-style CHECK constraints
@@ -109,6 +112,20 @@ CREATE TABLE IF NOT EXISTS public.notifications (
 );
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user_unread ON public.notifications (user_id, is_read, created_at DESC);
+
+-- ============================================================================
+-- 4b. REMINDERS SENT TABLE
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.reminders_sent (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  appointment_id uuid NOT NULL REFERENCES public.appointments(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  reminder_type text NOT NULL,
+  sent_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT uq_reminders_sent_appt_user_type UNIQUE (appointment_id, user_id, reminder_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_reminders_sent_appt ON public.reminders_sent (appointment_id, sent_at);
 
 -- ============================================================================
 -- 5. HELPER FUNCTIONS (Role Lookup + Server Clock + Status Change Notifications)
@@ -217,6 +234,13 @@ ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.doctor_consultation_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.consultation_notes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.reminders_sent ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS users_select_own_reminders_sent ON public.reminders_sent;
+CREATE POLICY users_select_own_reminders_sent
+  ON public.reminders_sent FOR SELECT
+  TO authenticated
+  USING (auth.uid() = user_id OR public.current_app_role() = 'admin');
 
 -- Appointments Policies
 DROP POLICY IF EXISTS patients_select_own_appointments ON public.appointments;
@@ -235,7 +259,8 @@ CREATE POLICY patients_insert_own_appointments
   );
 
 DROP POLICY IF EXISTS patients_cancel_own_appointments ON public.appointments;
-CREATE POLICY patients_cancel_own_appointments
+DROP POLICY IF EXISTS patients_update_own_appointments ON public.appointments;
+CREATE POLICY patients_update_own_appointments
   ON public.appointments FOR UPDATE
   TO authenticated
   USING (
@@ -244,7 +269,7 @@ CREATE POLICY patients_cancel_own_appointments
   )
   WITH CHECK (
     auth.uid() = patient_id
-    AND status = 'cancelled'
+    AND status IN ('pending', 'confirmed', 'cancelled')
   );
 
 DROP POLICY IF EXISTS doctors_select_assigned_appointments ON public.appointments;

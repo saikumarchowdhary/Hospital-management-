@@ -14,6 +14,7 @@ import {
   fetchPatientSummary,
   joinConsultation,
   saveConsultationNotes,
+  toggleRecordSession,
 } from './services/teleconsultApi';
 
 const ALLOWED_TOOLBAR_BUTTONS = [
@@ -69,6 +70,8 @@ function CallRoomInner({ appointmentId, userRole = 'patient', onNavigate, onNoti
   const [joinError, setJoinError] = useState('');
   const [reconnecting, setReconnecting] = useState(false);
   const [rejoinNonce, setRejoinNonce] = useState(0);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingBusy, setRecordingBusy] = useState(false);
 
   // Doctor clinical summary & autosaving notes state
   const [patientSummary, setPatientSummary] = useState(null);
@@ -111,6 +114,9 @@ function CallRoomInner({ appointmentId, userRole = 'patient', onNavigate, onNoti
     try {
       const data = await joinConsultation(appointmentId);
       setSession(data);
+      if (data?.recordSession !== undefined) {
+        setIsRecording(Boolean(data.recordSession));
+      }
     } catch (err) {
       setJoinError(err?.message || 'You cannot join this consultation right now.');
     } finally {
@@ -376,6 +382,44 @@ function CallRoomInner({ appointmentId, userRole = 'patient', onNavigate, onNoti
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={recordingBusy}
+            onClick={async () => {
+              setRecordingBusy(true);
+              const nextState = !isRecording;
+              try {
+                await toggleRecordSession(appointmentId, nextState);
+                setIsRecording(nextState);
+                if (onNotify) {
+                  onNotify(
+                    nextState
+                      ? 'Session recording enabled. Meeting video will be saved to server storage on completion.'
+                      : 'Session recording disabled.',
+                    'info'
+                  );
+                }
+              } catch (err) {
+                if (onNotify) onNotify(err?.message || 'Failed to toggle session recording.', 'error');
+              } finally {
+                setRecordingBusy(false);
+              }
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              isRecording
+                ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
+                : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+            }`}
+            title="Toggle server-side session recording to save video on completion"
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isRecording ? 'bg-white animate-ping' : 'bg-rose-500'
+              }`}
+            />
+            <span>{isRecording ? 'Recording Session' : 'Record Session'}</span>
+          </button>
+
           {isDoctor && (
             <button
               type="button"

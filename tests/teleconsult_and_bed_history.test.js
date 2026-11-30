@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { markTeleconsultNoShows } from '../routes/teleconsult.js';
+import { markTeleconsultNoShows, processAppointmentReminders } from '../routes/teleconsult.js';
 import { startTestServer } from './helpers.js';
 
 test('Bed History endpoint returns real database turnover events after status updates', async () => {

@@ -64,10 +64,13 @@ export function createAppointmentsRouter(db, broker, authenticate) {
     ],
     validateRequest,
     asyncHandler(async (req, res) => {
+      if (req.user.role === 'doctor') {
+        throw new AppError(403, 'Doctors are not permitted to create appointments.');
+      }
       let patientId = req.body.patient_id ? Number(req.body.patient_id) : null;
       if (req.user.role === 'patient') {
         patientId = req.user.patient_id;
-      } else if (!['admin', 'receptionist', 'doctor'].includes(req.user.role)) {
+      } else if (!['admin', 'receptionist'].includes(req.user.role)) {
         throw new AppError(403, 'Not authorized to book appointments.');
       }
       if (!patientId) throw new AppError(400, 'Patient ID is required.');

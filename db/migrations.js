@@ -503,6 +503,9 @@ export function runMigrations(db) {
   ensureCol('appointments', 'duration_seconds', 'INTEGER');
   ensureCol('appointments', 'consent_given', 'INTEGER NOT NULL DEFAULT 0');
   ensureCol('appointments', 'doctor_waiting_notified', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCol('appointments', 'attachments_json', "TEXT DEFAULT '[]'");
+  ensureCol('appointments', 'record_session', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCol('appointments', 'last_reminder_sent_at', 'TEXT');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS doctor_consultation_settings (
@@ -533,6 +536,39 @@ export function runMigrations(db) {
       ON appointments(doctor_id, slot_start)
       WHERE slot_start IS NOT NULL AND lower(status) NOT IN ('cancelled', 'rescheduled');
     CREATE INDEX IF NOT EXISTS idx_workflow_history_entity ON workflow_history(entity_type, entity_id, created_at);
+
+    CREATE TABLE IF NOT EXISTS reminders_sent (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reminder_type TEXT NOT NULL,
+      sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(appointment_id, user_id, reminder_type)
+    );
+    CREATE INDEX IF NOT EXISTS idx_reminders_sent_appt ON reminders_sent(appointment_id, sent_at);
+
+    CREATE TABLE IF NOT EXISTS consultation_recordings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      appointment_id INTEGER NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,
+      recording_ref TEXT NOT NULL UNIQUE,
+      storage_path TEXT NOT NULL,
+      duration_seconds INTEGER,
+      status TEXT NOT NULL DEFAULT 'saved',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS patient_feedback (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      patient_id INTEGER REFERENCES patient_profiles(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      doctor_id INTEGER REFERENCES doctor_profiles(id) ON DELETE SET NULL,
+      appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
+      rating INTEGER NOT NULL,
+      comment TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_patient_feedback_patient ON patient_feedback(patient_id);
+    CREATE INDEX IF NOT EXISTS idx_patient_feedback_doctor ON patient_feedback(doctor_id);
   `);
 
   const apptsMissingRoom = db.all('SELECT id FROM appointments WHERE room_id IS NULL OR room_id = \'\'');

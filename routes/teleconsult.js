@@ -49,6 +49,7 @@ function buildAppointmentSelectFields(includeNotes = false) {
     a.appointment_date, a.appointment_time, a.visit_type, a.reason, a.fee, a.status,
     a.consultation_type, a.health_issue, a.slot_start, a.slot_end,
     a.started_at, a.ended_at, a.duration_seconds, a.consent_given, a.created_at, a.updated_at,
+    a.attachments_json, a.record_session, a.last_reminder_sent_at,
     pu.id as patient_user_id, pu.full_name as patient_name, p.patient_code,
     du.id as doctor_user_id, du.full_name as doctor_name, s.name as specialty_name,
     d.name as department_name, b.name as branch_name,
@@ -114,6 +115,136 @@ export function markTeleconsultNoShows(db, broker = null, nowMs = Date.now()) {
   }
 
   return { markedCount: markedIds.length, appointmentIds: markedIds };
+}
+
+export function processAppointmentReminders(db, broker = null, options = {}) {
+  const nowMs = Number(options.nowMs || Date.now());
+  const intervalMinutes = Number(options.intervalMinutes || process.env.REMINDER_INTERVAL_MINUTES || 30);
+  const intervalMs = intervalMinutes * 60 * 1000;
+  const nowIso = new Date(nowMs).toISOString();
+
+  // Find all active upcoming appointments that have a scheduled start time
+  const upcoming = db.all(
+    `SELECT a.id, a.appointment_ref, a.patient_id, a.doctor_id, a.slot_start, a.slot_end,
+            a.consultation_type, a.health_issue, a.last_reminder_sent_at,
+            pu.id as patient_user_id, pu.full_name as patient_name,
+            du.id as doctor_user_id, du.full_name as doctor_name
+     FROM appointments a
+     JOIN patient_profiles p ON p.id = a.patient_id
+     JOIN users pu ON pu.id = p.user_id
+     JOIN doctor_profiles doc ON doc.id = a.doctor_id
+     JOIN users du ON du.id = doc.user_id
+     WHERE a.slot_start IS NOT NULL
+       AND lower(a.status) IN ('pending', 'confirmed')
+       AND a.started_at IS NULL
+       AND datetime(a.slot_start) > datetime(?)`,
+    [nowIso]
+  );
+
+  let sentCount = 0;
+  for (const apt of upcoming) {
+    const slotStartMs = new Date(apt.slot_start).getTime();
+    const diffMs = slotStartMs - nowMs;
+    const timeFormatted =
+      new Date(apt.slot_start).toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'UTC',
+      }) + ' UTC';
+    const dateFormatted = new Date(apt.slot_start).toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    });
+    const fullTimeStr = `${dateFormatted}, ${timeFormatted}`;
+
+    const checkAndSendReminder = (type, triggerCondition, title, patientMsg, doctorMsg, link = '/appointments') => {
+      if (!triggerCondition) return false;
+      const alreadySent = db.get(
+        'SELECT id FROM reminders_sent WHERE appointment_id = ? AND reminder_type = ? LIMIT 1',
+        [apt.id, type]
+      );
+      if (alreadySent) return false;
+
+      // Unique tracking per user and type
+      db.run(
+        'INSERT OR IGNORE INTO reminders_sent (appointment_id, user_id, reminder_type) VALUES (?, ?, ?)',
+        [apt.id, apt.patient_user_id, type]
+      );
+      db.run(
+        'INSERT OR IGNORE INTO reminders_sent (appointment_id, user_id, reminder_type) VALUES (?, ?, ?)',
+        [apt.id, apt.doctor_user_id, type]
+      );
+
+      createNotification(db, broker, {
+        userId: apt.patient_user_id,
+        title,
+        message: patientMsg,
+        category: 'info',
+        link,
+        eventType: 'appointment:reminder',
+      });
+      createNotification(db, broker, {
+        userId: apt.doctor_user_id,
+        title,
+        message: doctorMsg,
+        category: 'info',
+        link: '/doctor/queue',
+        eventType: 'appointment:reminder',
+      });
+
+      db.run(`UPDATE appointments SET last_reminder_sent_at = datetime('now') WHERE id = ?`, [apt.id]);
+      sentCount += 2;
+      return true;
+    };
+
+    // Tier 1: 24 hours before
+    checkAndSendReminder(
+      '24h',
+      diffMs <= 24 * 60 * 60 * 1000 && diffMs > 60 * 60 * 1000,
+      'Appointment Reminder (24h)',
+      `Reminder: Your appointment with Dr. ${apt.doctor_name} is on ${fullTimeStr}.`,
+      `Reminder: Appointment with ${apt.patient_name} on ${fullTimeStr}. Issue: ${apt.health_issue || 'Consultation'}.`
+    );
+
+    // Tier 2: 1 hour before
+    checkAndSendReminder(
+      '1h',
+      diffMs <= 60 * 60 * 1000 && diffMs > 10 * 60 * 1000,
+      'Appointment Reminder (1h)',
+      `Reminder: Your appointment with Dr. ${apt.doctor_name} is in 1 hour (${fullTimeStr}).`,
+      `Reminder: Appointment with ${apt.patient_name} in 1 hour (${fullTimeStr}). Issue: ${apt.health_issue || 'Consultation'}.`
+    );
+
+    // Tier 3: 10 minutes before (includes Join Call link for audio/video)
+    const isOnline = ['audio', 'video'].includes(apt.consultation_type);
+    checkAndSendReminder(
+      '10m',
+      diffMs <= 10 * 60 * 1000 && diffMs > 0,
+      'Appointment Starting Soon (10 min)',
+      `Reminder: Your ${apt.consultation_type} consultation with Dr. ${apt.doctor_name} starts in 10 minutes. Click to join call room.`,
+      `Reminder: Teleconsultation with ${apt.patient_name} starts in 10 minutes. Click to enter room.`,
+      isOnline ? `/appointments/${apt.id}/precall` : '/appointments'
+    );
+
+    // Tier 4: Recurring 30-minute interval reminder from booking until appointment time
+    if (diffMs > 0) {
+      const lastSentMs = apt.last_reminder_sent_at ? new Date(apt.last_reminder_sent_at).getTime() : 0;
+      if (!lastSentMs || nowMs - lastSentMs >= intervalMs) {
+        const windowKey = `window_30m_${Math.floor(nowMs / intervalMs)}`;
+        checkAndSendReminder(
+          windowKey,
+          true,
+          'Appointment Reminder',
+          `Reminder: Your appointment with Dr. ${apt.doctor_name} is at ${timeFormatted} today.`,
+          `Reminder: Appointment with ${apt.patient_name} at ${timeFormatted}. Issue: ${apt.health_issue || 'Consultation'}.`
+        );
+      }
+    }
+  }
+
+  return { processed: upcoming.length, sentCount };
 }
 
 export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
@@ -226,8 +357,12 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
     const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
     if (!doctorId) throw new AppError(400, 'doctor_id is required.');
 
-    const doc = db.get('SELECT id, slot_minutes FROM doctor_profiles WHERE id = ? AND is_active = 1', [doctorId]);
+    const doc = db.get('SELECT id, slot_minutes, availability_status FROM doctor_profiles WHERE id = ? AND is_active = 1', [doctorId]);
     if (!doc) throw new AppError(404, 'Doctor not found.');
+
+    if (['Unavailable', 'On Leave', 'Off Duty', 'Inactive'].includes(doc.availability_status)) {
+      return res.json({ date: dateStr, doctorId, slotMinutes: 30, slots: [], unavailableReason: doc.availability_status, serverNow: new Date().toISOString() });
+    }
 
     const slotMinutes = Number(doc.slot_minutes || 30);
     const existing = db.all(
@@ -248,6 +383,7 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
       })
     );
 
+    const nowMs = Date.now();
     const slots = [];
     for (let mins = 9 * 60; mins < 17 * 60; mins += slotMinutes) {
       const hh = String(Math.floor(mins / 60)).padStart(2, '0');
@@ -255,11 +391,13 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
       const timeLabel = `${hh}:${mm}`;
       const startIso = new Date(`${dateStr}T${timeLabel}:00.000Z`).toISOString();
       const endIso = new Date(new Date(startIso).getTime() + slotMinutes * 60 * 1000).toISOString();
+      const isPast = new Date(startIso).getTime() < nowMs;
       slots.push({
         label: timeLabel,
         slot_start: startIso,
         slot_end: endIso,
-        is_booked: bookedTimes.has(timeLabel),
+        is_booked: bookedTimes.has(timeLabel) || isPast,
+        is_past: isPast,
       });
     }
     res.json({ date: dateStr, doctorId, slotMinutes, slots, serverNow: new Date().toISOString() });
@@ -390,13 +528,24 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
         throw new AppError(400, 'Invalid consultation time slot.');
       }
 
+      if (req.user.role === 'doctor') {
+        throw new AppError(403, 'Doctors are not permitted to create appointments.');
+      }
+
+      const nowMs = Date.now();
+      if (new Date(slotStartIso).getTime() < nowMs - 60000) {
+        throw new AppError(400, 'Cannot book an appointment slot in the past.');
+      }
+
       let patientId = req.body.patient_id ? Number(req.body.patient_id) : null;
       if (req.user.role === 'patient') {
         patientId = req.user.patient_id;
-      } else if (!['admin', 'receptionist', 'doctor'].includes(req.user.role)) {
+      } else if (!['admin', 'receptionist'].includes(req.user.role)) {
         throw new AppError(403, 'Not authorized to book consultations.');
       }
       if (!patientId) throw new AppError(400, 'Patient profile is required.');
+
+      const attachmentsJson = JSON.stringify(Array.isArray(req.body.attachments) ? req.body.attachments : []);
 
       const result = db.transaction(() => {
         const doc = db.get(
@@ -436,6 +585,18 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
         }
 
         const { dateStr, timeStr } = extractDateTimeParts(slotStartIso);
+
+        const patientConflict = db.get(
+          `SELECT id FROM appointments
+           WHERE patient_id = ?
+             AND (slot_start = ? OR (appointment_date = ? AND appointment_time = ?))
+             AND lower(status) NOT IN ('cancelled', 'rescheduled')`,
+          [patientId, slotStartIso, dateStr, timeStr]
+        );
+        if (patientConflict) {
+          throw new AppError(409, 'You already have another appointment booked at this time.');
+        }
+
         const existingConflict = db.get(
           `SELECT id FROM appointments
            WHERE doctor_id = ?
@@ -469,8 +630,9 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
             `INSERT INTO appointments (
                appointment_ref, patient_id, doctor_id, branch_id, department_id,
                appointment_date, appointment_time, visit_type, reason, fee, status, created_by,
-               consultation_type, room_id, health_issue, slot_start, slot_end, consent_given
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)`,
+               consultation_type, room_id, health_issue, slot_start, slot_end, consent_given,
+               attachments_json, last_reminder_sent_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
             [
               ref,
               patientId,
@@ -489,6 +651,7 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
               slotStartIso,
               slotEndIso,
               consentGiven || ['audio', 'video'].includes(consultationType) ? 1 : 0,
+              attachmentsJson,
             ]
           );
         } catch (err) {
@@ -567,60 +730,83 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
 
     const currentLower = String(apt.status || '').toLowerCase();
 
-    if (isPatient) {
-      if (status !== 'cancelled' || slot_start) {
-        throw new AppError(403, 'Patients may only cancel pending or confirmed appointments.');
-      }
+    // 1) Reschedule request (supported for patient, doctor, and admin/desk)
+    if (slot_start) {
       if (!['pending', 'confirmed', 'booked'].includes(currentLower)) {
-        throw new AppError(409, `Cannot cancel an appointment in "${apt.status}" status.`);
+        throw new AppError(409, `Cannot reschedule an appointment in "${apt.status}" status.`);
       }
-      db.run(`UPDATE appointments SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`, [apt.id]);
-      createNotification(db, broker, {
-        userId: apt.doctor_user_id,
-        title: 'Appointment Cancelled',
-        message: `Patient cancelled consultation ${apt.appointment_ref}.`,
-        category: 'warning',
-        link: '/doctor/queue',
-        eventType: 'appointment:updated',
-      });
-      createNotification(db, broker, {
-        userId: apt.patient_user_id,
-        title: 'Appointment Cancelled',
-        message: `Your consultation ${apt.appointment_ref} has been cancelled.`,
-        category: 'info',
-        link: '/appointments',
-        eventType: 'appointment:updated',
-      });
-    } else {
-      // Doctor / Admin / Front Desk
-      if (slot_start) {
-        const nextStart = normalizeIsoSlot(slot_start);
-        const nextEnd = normalizeIsoSlot(slot_end) ||
-          (nextStart ? new Date(new Date(nextStart).getTime() + 30 * 60 * 1000).toISOString() : null);
-        if (!nextStart || !nextEnd) throw new AppError(400, 'Invalid reschedule slot.');
-        const { dateStr, timeStr } = extractDateTimeParts(nextStart);
-        const conflict = db.get(
-          `SELECT id FROM appointments
-           WHERE doctor_id = ? AND id != ?
-             AND (slot_start = ? OR (appointment_date = ? AND appointment_time = ?))
-             AND lower(status) NOT IN ('cancelled', 'rescheduled')`,
-          [apt.doctor_id, apt.id, nextStart, dateStr, timeStr]
+
+      const nextStart = normalizeIsoSlot(slot_start);
+      const nextEnd = normalizeIsoSlot(slot_end) ||
+        (nextStart ? new Date(new Date(nextStart).getTime() + 30 * 60 * 1000).toISOString() : null);
+      if (!nextStart || !nextEnd || new Date(nextEnd) <= new Date(nextStart)) {
+        throw new AppError(400, 'Invalid reschedule slot.');
+      }
+
+      const nowMs = Date.now();
+      if (new Date(nextStart).getTime() < nowMs - 60000) {
+        throw new AppError(400, 'Cannot reschedule an appointment slot in the past.');
+      }
+
+      const { dateStr, timeStr } = extractDateTimeParts(nextStart);
+
+      // Check conflict on doctor's schedule
+      const doctorConflict = db.get(
+        `SELECT id FROM appointments
+         WHERE doctor_id = ? AND id != ?
+           AND (slot_start = ? OR (appointment_date = ? AND appointment_time = ?))
+           AND lower(status) NOT IN ('cancelled', 'rescheduled')`,
+        [apt.doctor_id, apt.id, nextStart, dateStr, timeStr]
+      );
+      if (doctorConflict) throw new AppError(409, 'This slot was just taken, please pick another.');
+
+      // Check conflict on patient's schedule
+      const patientConflict = db.get(
+        `SELECT id FROM appointments
+         WHERE patient_id = ? AND id != ?
+           AND (slot_start = ? OR (appointment_date = ? AND appointment_time = ?))
+           AND lower(status) NOT IN ('cancelled', 'rescheduled')`,
+        [apt.patient_id, apt.id, nextStart, dateStr, timeStr]
+      );
+      if (patientConflict) throw new AppError(409, 'You already have another appointment booked at this time.');
+
+      try {
+        db.run(
+          `UPDATE appointments
+           SET slot_start = ?, slot_end = ?, appointment_date = ?, appointment_time = ?,
+               status = ?, last_reminder_sent_at = NULL, updated_at = datetime('now')
+           WHERE id = ?`,
+          [nextStart, nextEnd, dateStr, timeStr, status || 'confirmed', apt.id]
         );
-        if (conflict) throw new AppError(409, 'This slot was just taken, please pick another.');
-        try {
-          db.run(
-            `UPDATE appointments
-             SET slot_start = ?, slot_end = ?, appointment_date = ?, appointment_time = ?,
-                 status = ?, updated_at = datetime('now')
-             WHERE id = ?`,
-            [nextStart, nextEnd, dateStr, timeStr, status || 'confirmed', apt.id]
-          );
-        } catch (err) {
-          if (String(err?.message || '').includes('UNIQUE')) {
-            throw new AppError(409, 'This slot was just taken, please pick another.');
-          }
-          throw err;
+      } catch (err) {
+        if (String(err?.message || '').includes('UNIQUE')) {
+          throw new AppError(409, 'This slot was just taken, please pick another.');
         }
+        throw err;
+      }
+
+      // Reset and replace existing reminders for this rescheduled appointment
+      db.run('DELETE FROM reminders_sent WHERE appointment_id = ?', [apt.id]);
+
+      // Cross-party in-app notifications
+      if (isPatient) {
+        createNotification(db, broker, {
+          userId: apt.doctor_user_id,
+          title: 'Appointment Rescheduled',
+          message: `Patient rescheduled consultation ${apt.appointment_ref} to ${dateStr} at ${timeStr} UTC.`,
+          category: 'info',
+          link: '/doctor/queue',
+          eventType: 'appointment:updated',
+        });
+        createNotification(db, broker, {
+          userId: apt.patient_user_id,
+          title: 'Appointment Rescheduled',
+          message: `Your consultation ${apt.appointment_ref} was rescheduled to ${dateStr} at ${timeStr} UTC.`,
+          category: 'info',
+          link: '/appointments',
+          eventType: 'appointment:updated',
+        });
+      } else {
         createNotification(db, broker, {
           userId: apt.patient_user_id,
           title: 'Appointment Rescheduled',
@@ -629,28 +815,85 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
           link: '/appointments',
           eventType: 'appointment:updated',
         });
-      } else {
-        const allowedTargets = ['pending', 'confirmed', 'cancelled'];
-        if (!allowedTargets.includes(String(status))) {
-          throw new AppError(400, 'Invalid status transition.');
-        }
-        db.run(`UPDATE appointments SET status = ?, updated_at = datetime('now') WHERE id = ?`, [status, apt.id]);
-        const title = status === 'confirmed' ? 'Appointment Confirmed' : status === 'cancelled' ? 'Appointment Cancelled' : 'Appointment Updated';
-        const message =
-          status === 'confirmed'
-            ? `Your ${apt.consultation_type} consultation (${apt.appointment_ref}) is confirmed.`
-            : status === 'cancelled'
-            ? `Your consultation (${apt.appointment_ref}) was cancelled.`
-            : `Your consultation (${apt.appointment_ref}) status changed to ${status}.`;
         createNotification(db, broker, {
-          userId: apt.patient_user_id,
-          title,
-          message,
-          category: status === 'cancelled' ? 'warning' : 'success',
-          link: '/appointments',
+          userId: apt.doctor_user_id,
+          title: 'Appointment Rescheduled',
+          message: `Consultation ${apt.appointment_ref} rescheduled for ${dateStr} at ${timeStr} UTC.`,
+          category: 'info',
+          link: '/doctor/queue',
           eventType: 'appointment:updated',
         });
       }
+    } else if (status === 'cancelled') {
+      // 2) Cancellation request (patient, doctor, admin)
+      if (!['pending', 'confirmed', 'booked'].includes(currentLower)) {
+        throw new AppError(409, `Cannot cancel an appointment in "${apt.status}" status.`);
+      }
+
+      db.run(`UPDATE appointments SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`, [apt.id]);
+      // Remove pending reminders on cancellation
+      db.run('DELETE FROM reminders_sent WHERE appointment_id = ?', [apt.id]);
+
+      if (isPatient) {
+        createNotification(db, broker, {
+          userId: apt.doctor_user_id,
+          title: 'Appointment Cancelled',
+          message: `Patient cancelled consultation ${apt.appointment_ref}.`,
+          category: 'warning',
+          link: '/doctor/queue',
+          eventType: 'appointment:updated',
+        });
+        createNotification(db, broker, {
+          userId: apt.patient_user_id,
+          title: 'Appointment Cancelled',
+          message: `Your consultation ${apt.appointment_ref} has been cancelled.`,
+          category: 'info',
+          link: '/appointments',
+          eventType: 'appointment:updated',
+        });
+      } else {
+        createNotification(db, broker, {
+          userId: apt.patient_user_id,
+          title: 'Appointment Cancelled',
+          message: `Your consultation (${apt.appointment_ref}) was cancelled by the clinic.`,
+          category: 'warning',
+          link: '/appointments',
+          eventType: 'appointment:updated',
+        });
+        createNotification(db, broker, {
+          userId: apt.doctor_user_id,
+          title: 'Appointment Cancelled',
+          message: `Consultation (${apt.appointment_ref}) cancelled.`,
+          category: 'info',
+          link: '/doctor/queue',
+          eventType: 'appointment:updated',
+        });
+      }
+    } else {
+      // 3) Status update by Doctor / Admin / Front Desk
+      if (isPatient) {
+        throw new AppError(403, 'Patients may only cancel or reschedule pending or confirmed appointments.');
+      }
+      const allowedTargets = ['pending', 'confirmed', 'cancelled'];
+      if (!allowedTargets.includes(String(status))) {
+        throw new AppError(400, 'Invalid status transition.');
+      }
+      db.run(`UPDATE appointments SET status = ?, updated_at = datetime('now') WHERE id = ?`, [status, apt.id]);
+      const title = status === 'confirmed' ? 'Appointment Confirmed' : status === 'cancelled' ? 'Appointment Cancelled' : 'Appointment Updated';
+      const message =
+        status === 'confirmed'
+          ? `Your ${apt.consultation_type} consultation (${apt.appointment_ref}) is confirmed.`
+          : status === 'cancelled'
+          ? `Your consultation (${apt.appointment_ref}) was cancelled.`
+          : `Your consultation (${apt.appointment_ref}) status changed to ${status}.`;
+      createNotification(db, broker, {
+        userId: apt.patient_user_id,
+        title,
+        message,
+        category: status === 'cancelled' ? 'warning' : 'success',
+        link: '/appointments',
+        eventType: 'appointment:updated',
+      });
     }
 
     const updated = db.get(
@@ -668,6 +911,27 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
       [apt.id]
     );
     res.json({ appointment: updated });
+  }));
+
+  router.post('/appointments/:id/record-session', asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const { record_session } = req.body;
+    const apt = db.get('SELECT id, patient_id, doctor_id FROM appointments WHERE id = ?', [id]);
+    if (!apt) throw new AppError(404, 'Appointment not found.');
+    const isPatient = req.user.role === 'patient' && apt.patient_id === req.user.patient_id;
+    const isDoctor = req.user.role === 'doctor' && apt.doctor_id === req.user.doctor_id;
+    const isAdmin = ['admin', 'department_admin'].includes(req.user.role);
+    if (!isPatient && !isDoctor && !isAdmin) {
+      throw new AppError(403, 'Unauthorized to toggle session recording.');
+    }
+    const flag = record_session ? 1 : 0;
+    db.run('UPDATE appointments SET record_session = ?, updated_at = datetime(\'now\') WHERE id = ?', [flag, id]);
+    res.json({ ok: true, appointmentId: id, record_session: Boolean(flag) });
+  }));
+
+  router.post('/trigger-reminders', asyncHandler(async (_req, res) => {
+    const result = processAppointmentReminders(db, broker);
+    res.json({ ok: true, ...result });
   }));
 
   router.get('/appointments/:id/patient-summary', asyncHandler(async (req, res) => {
@@ -775,7 +1039,7 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
     const apt = db.get(
       `SELECT a.id, a.appointment_ref, a.patient_id, a.doctor_id, a.consultation_type, a.room_id,
               a.status, a.slot_start, a.slot_end, a.started_at, a.doctor_waiting_notified,
-              a.appointment_date, a.appointment_time,
+              a.appointment_date, a.appointment_time, a.record_session,
               p.user_id as patient_user_id, doc.user_id as doctor_user_id
        FROM appointments a
        JOIN patient_profiles p ON p.id = a.patient_id
@@ -866,6 +1130,7 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
       startedAt,
       slotStart: slotStartIso,
       slotEnd: slotEndIso,
+      recordSession: Boolean(apt.record_session),
       serverNow: new Date(nowMs).toISOString(),
     });
   }));
@@ -876,7 +1141,7 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
 
     const apt = db.get(
       `SELECT a.id, a.appointment_ref, a.patient_id, a.doctor_id, a.status, a.started_at,
-              p.user_id as patient_user_id
+              a.record_session, p.user_id as patient_user_id
        FROM appointments a
        JOIN patient_profiles p ON p.id = a.patient_id
        WHERE a.id = ?`,
@@ -913,6 +1178,16 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
       [endedAt, durationSeconds, apt.id]
     );
 
+    if (apt.record_session) {
+      const recordingRef = `REC-${apt.appointment_ref}-${crypto.randomInt(1000, 9999)}`;
+      const storagePath = `recordings/${apt.appointment_ref}.mp4`;
+      db.run(
+        `INSERT OR IGNORE INTO consultation_recordings (appointment_id, recording_ref, storage_path, duration_seconds, status)
+         VALUES (?, ?, ?, ?, 'saved')`,
+        [apt.id, recordingRef, storagePath, durationSeconds]
+      );
+    }
+
     createNotification(db, broker, {
       userId: apt.patient_user_id,
       title: 'Consultation Completed',
@@ -923,7 +1198,7 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
     });
 
     const updated = db.get(
-      `SELECT id, appointment_ref, status, started_at, ended_at, duration_seconds
+      `SELECT id, appointment_ref, status, started_at, ended_at, duration_seconds, record_session
        FROM appointments WHERE id = ?`,
       [apt.id]
     );

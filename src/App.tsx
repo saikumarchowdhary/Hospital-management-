@@ -46,7 +46,8 @@ import {
   Sparkles,
   Send,
   Video,
-  Flame
+  Flame,
+  MessageSquare
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -87,6 +88,7 @@ import { PharmacyInventoryPanel } from './components/PharmacyInventoryPanel';
 import { PrescriptionsPanel } from './components/PrescriptionsPanel';
 import { PrescriptionVerifyPage } from './components/PrescriptionVerifyPage';
 import { AdminQrLabelsPanel } from './components/AdminQrLabelsPanel';
+import { PatientFeedbackPanel } from './components/PatientFeedbackPanel';
 import { Megaphone, Building2, ClipboardCheck, FileText, QrCode } from 'lucide-react';
 import { QrScannerModal } from './components/QrScannerModal';
 import { VitalsTrendChart } from './components/VitalsTrendChart';
@@ -1684,6 +1686,9 @@ export default function App() {
     if (['accountant', 'receptionist', 'external_coordinator'].includes(userRoleCode)) {
       items.push({ id: 'operations', label: 'Integrations & Notices', icon: Briefcase });
     }
+    if (userRoleCode === 'patient') {
+      items.push({ id: 'feedback', label: 'Visit Feedback', icon: MessageSquare });
+    }
     if (userRoleCode === 'admin') {
       items.push({ id: 'users_signups', label: 'Users & Staff', icon: UserCheck, badge: pendingSignupsCount });
       items.push({ id: 'add_admin', label: 'Create Admin', icon: Shield });
@@ -1757,7 +1762,7 @@ export default function App() {
   useEffect(() => {
     const syncFromHash = () => {
       const h = window.location.hash.replace(/^#\/?/, '').trim();
-      if (h && ['dashboard', 'careers', 'dept_admin_workspace', 'hr_workspace', 'publisher_workspace', 'approver_workspace', 'patients', 'doctors', 'appointments', 'doctor_queue', 'beds', 'prescriptions', 'pharmacy', 'billing', 'operations', 'users_signups', 'add_admin', 'departments', 'admin_prescriptions', 'admin_payments', 'admin_qr_labels', 'finance_payroll', 'admin_notices_docs', 'admin_settings', 'settings', 'profile'].includes(h)) {
+      if (h && ['dashboard', 'careers', 'dept_admin_workspace', 'hr_workspace', 'publisher_workspace', 'approver_workspace', 'patients', 'doctors', 'appointments', 'doctor_queue', 'beds', 'prescriptions', 'pharmacy', 'billing', 'operations', 'users_signups', 'add_admin', 'departments', 'admin_prescriptions', 'admin_payments', 'admin_qr_labels', 'finance_payroll', 'admin_notices_docs', 'admin_settings', 'settings', 'profile', 'feedback'].includes(h)) {
         setTeleconsultRoute(null);
         setActiveTab(h);
       }
@@ -2418,7 +2423,15 @@ export default function App() {
                   <div className="mt-4">
                     <div className="text-lg font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
                       {patientDashboard?.upcomingAppointment
-                        ? `${patientDashboard.upcomingAppointment.appointment_date} ${patientDashboard.upcomingAppointment.appointment_time}`
+                        ? patientDashboard.upcomingAppointment.slot_start
+                          ? new Date(patientDashboard.upcomingAppointment.slot_start).toLocaleString(undefined, {
+                              weekday: 'short',
+                              month: 'short',
+                              day: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : `${patientDashboard.upcomingAppointment.appointment_date} ${patientDashboard.upcomingAppointment.appointment_time}`
                         : 'None Scheduled'}
                     </div>
                     <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
@@ -2471,10 +2484,37 @@ export default function App() {
                 </div>
               </div>
 
-              <VitalsTrendChart
-                vitals={patientDashboard?.vitals || []}
-                patientName={patientDashboard?.profile?.full_name || authUser?.full_name}
-              />
+              <section aria-label="Health Progress" className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Health Progress</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Interactive 30-day vitals line chart tracking blood pressure, pulse, SpO2, respiratory rate, and temperature.
+                    </p>
+                  </div>
+                  {(patientDashboard?.vitals || []).length > 0 && (() => {
+                    const latestVital = patientDashboard.vitals[patientDashboard.vitals.length - 1];
+                    return (
+                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
+                        <span className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold">
+                          BP {latestVital.blood_pressure}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-semibold">
+                          Pulse {latestVital.pulse} bpm
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-semibold">
+                          SpO2 {latestVital.oxygen_saturation}%
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                <VitalsTrendChart
+                  vitals={patientDashboard?.vitals || []}
+                  patientName={patientDashboard?.profile?.full_name || authUser?.full_name}
+                />
+              </section>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
@@ -3313,6 +3353,10 @@ export default function App() {
 
           {isRouteAuthorized && activeTab === 'operations' && (
             <OperationsIntegrationsPanel userRole={userRoleCode} onNotify={notify} refreshSignal={refreshSignal} />
+          )}
+
+          {isRouteAuthorized && activeTab === 'feedback' && userRoleCode === 'patient' && (
+            <PatientFeedbackPanel userRole={userRoleCode} />
           )}
 
           {isRouteAuthorized && activeTab === 'users_signups' && userRoleCode === 'admin' && (

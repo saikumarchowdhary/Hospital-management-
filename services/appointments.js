@@ -107,11 +107,15 @@ export function transitionAppointmentTx(db, broker, { appointmentId, toStatus, n
       if (conflict) throw new AppError(409, 'Target slot is already booked.');
       if (apt.slot_id) db.run('UPDATE appointment_slots SET status = ? WHERE id = ?', ['Available', apt.slot_id]);
       db.run('UPDATE appointment_slots SET status = ? WHERE doctor_id = ? AND slot_date = ? AND slot_time = ?', ['Booked', apt.doctor_id, newDate, newTime]);
-      db.run('UPDATE appointments SET appointment_date = ?, appointment_time = ?, status = ?, updated_at = datetime(\'now\') WHERE id = ?',
+      db.run('UPDATE appointments SET appointment_date = ?, appointment_time = ?, status = ?, last_reminder_sent_at = NULL, updated_at = datetime(\'now\') WHERE id = ?',
         [newDate, newTime, 'Confirmed', apt.id]);
+      db.run('DELETE FROM reminders_sent WHERE appointment_id = ?', [apt.id]);
     } else {
       if (toStatus === 'Cancelled' && apt.slot_id) {
         db.run('UPDATE appointment_slots SET status = ? WHERE id = ?', ['Available', apt.slot_id]);
+      }
+      if (toStatus === 'Cancelled') {
+        db.run('DELETE FROM reminders_sent WHERE appointment_id = ?', [apt.id]);
       }
       const checkedInAt = toStatus === 'Checked In' ? new Date().toISOString() : apt.checked_in_at;
       const checkedOutAt = toStatus === 'Checked Out' ? new Date().toISOString() : apt.checked_out_at;

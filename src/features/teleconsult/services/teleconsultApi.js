@@ -126,9 +126,10 @@ export async function createAppointment(payload) {
         consultation_type: payload.consultation_type,
         health_issue: payload.health_issue,
         consent_given: Boolean(payload.consent_given),
+        attachments_json: payload.attachments ? JSON.stringify(payload.attachments) : '[]',
         status: 'pending',
       })
-      .select('id, appointment_ref, patient_id, doctor_id, department_id, slot_start, slot_end, consultation_type, health_issue, status, consent_given')
+      .select('id, appointment_ref, patient_id, doctor_id, department_id, slot_start, slot_end, consultation_type, health_issue, status, consent_given, attachments_json')
       .single();
 
     if (error) {
@@ -172,6 +173,25 @@ export async function updateAppointmentStatus(id, payload) {
   return apiRequest(`/api/teleconsult/appointments/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: payload,
+  });
+}
+
+export async function toggleRecordSession(appointmentId, recordSession) {
+  if (await hasActiveSupabaseSession()) {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('appointments')
+      .update({ record_session: Boolean(recordSession) })
+      .eq('id', appointmentId)
+      .select('id, record_session')
+      .single();
+    if (error) throw new Error(error.message || 'Unable to update recording preference.');
+    return { ok: true, appointmentId, record_session: data.record_session };
+  }
+
+  return apiRequest(`/api/teleconsult/appointments/${encodeURIComponent(appointmentId)}/record-session`, {
+    method: 'POST',
+    body: { record_session: Boolean(recordSession) },
   });
 }
 

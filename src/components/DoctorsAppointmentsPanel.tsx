@@ -73,7 +73,7 @@ export const DoctorsAppointmentsPanel: React.FC<Props> = ({
           </p>
         </div>
 
-        {mode === 'appointments' && ['admin', 'receptionist', 'patient', 'doctor'].includes(userRole) && (
+        {mode === 'appointments' && ['admin', 'receptionist', 'patient'].includes(userRole) && (
           <button
             type="button"
             onClick={() => {

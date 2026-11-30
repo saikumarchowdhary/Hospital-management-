@@ -46,7 +46,9 @@ function extractAccessToken(res: any): string | null {
     res.access_token ||
     res.data?.accessToken ||
     res.data?.token ||
+    res.data?.access_token ||
     res.session?.access_token ||
+    res.session?.token ||
     null
   );
 }
@@ -475,16 +477,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
       // Fallback auto-login if register succeeded without returning an inline token
-      const loginRes = await apiRequest('/api/auth/login', {
-        method: 'POST',
-        body: { identifier: reg.email.trim(), password: reg.password, remember: true },
-      });
-      const loginToken = extractAccessToken(loginRes);
-      if (loginToken) {
-        setAccessToken(loginToken);
-      }
-      const fallbackMsg = res.message || 'Account created successfully';
-      onAuthenticated(loginRes.user || res.user, fallbackMsg);
+      try {
+        const loginRes = await apiRequest('/api/auth/login', {
+          method: 'POST',
+          body: { identifier: reg.email.trim(), password: reg.password, remember: true },
+        });
+        const loginToken = extractAccessToken(loginRes);
+        if (loginToken) {
+          setAccessToken(loginToken);
+          const fallbackMsg = res.message || 'Account created successfully';
+          onAuthenticated(loginRes.user || res.user, fallbackMsg);
+          return;
+        }
+      } catch {}
+
+      setSuccessMsg(res.message || 'Account created successfully! Please sign in.');
+      setTimeout(() => {
+        setTab('login');
+      }, 1500);
     } catch (err: any) {
       setErrorMsg(err.message || 'Registration failed.');
     } finally {

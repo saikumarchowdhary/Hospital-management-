@@ -446,6 +446,7 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
         return res.status(201).json({
           token: accessToken,
           accessToken,
+          access_token: accessToken,
           refreshToken,
           expiresAt,
           message: 'Account created successfully',
