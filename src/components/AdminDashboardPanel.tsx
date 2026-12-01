@@ -13,6 +13,7 @@ import {
   Save,
   KeyRound,
   Trash2,
+  Archive,
 } from 'lucide-react';
 import { apiRequest, getAccessToken } from '../lib/api';
 
@@ -49,6 +50,15 @@ export const AdminDashboardPanel: React.FC<Props> = ({ section, onNotify, refres
   const [confirmToggle, setConfirmToggle] = useState<{ kind: 'department' | 'branch'; item: any } | null>(null);
   const [verificationCodes, setVerificationCodes] = useState<any[]>([]);
   const [inviteForm, setInviteForm] = useState({ label: 'Department Admin Invitation', code: '', target_role: 'department_admin', department_id: '' });
+  const [auditArchiveStats, setAuditArchiveStats] = useState<{
+    activeCount: number;
+    archivedCount: number;
+    eligibleCount: number;
+    retentionDays: number;
+    lastArchivedAt: string | null;
+  } | null>(null);
+  const [archivingLogs, setArchivingLogs] = useState(false);
+  const [lastArchiveMessage, setLastArchiveMessage] = useState<string | null>(null);
 
   // Category CRUD states (category table: category_id, name, description)
   const [categories, setCategories] = useState<Array<{ category_id: number; name: string; description: string | null }>>([]);
@@ -63,6 +73,7 @@ export const AdminDashboardPanel: React.FC<Props> = ({ section, onNotify, refres
       setDepartments(ov.departments || []);
       setBranches(ov.branches || []);
       setCategories(ov.categories || []);
+      setAuditArchiveStats(ov.auditArchiveStats || null);
       setStaffUsers((ov.users || []).filter((u: any) => u.is_staff && u.account_status === 'Active'));
       const sMap: Record<string, string> = {};
       for (const s of ov.settings || []) sMap[s.key] = s.value;
@@ -836,6 +847,17 @@ export const AdminDashboardPanel: React.FC<Props> = ({ section, onNotify, refres
               <input type="number" value={settingsMap.document_max_size_mb || '10'} onChange={(e) => setSettingsMap({ ...settingsMap, document_max_size_mb: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl" />
             </div>
             <div>
+              <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Audit Log Retention (days)</label>
+              <input
+                type="number"
+                min={1}
+                max={3650}
+                value={settingsMap.audit_log_retention_days || String(auditArchiveStats?.retentionDays || 90)}
+                onChange={(e) => setSettingsMap({ ...settingsMap, audit_log_retention_days: e.target.value })}
+                className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl"
+              />
+            </div>
+            <div>
               <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Allow Admin Self-Approval</label>
               <select value={settingsMap.allow_self_approval || 'false'} onChange={(e) => setSettingsMap({ ...settingsMap, allow_self_approval: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl">
                 <option value="false">Blocked (Strict Separation of Duties)</option>
@@ -1048,6 +1070,65 @@ export const AdminDashboardPanel: React.FC<Props> = ({ section, onNotify, refres
             <p className="text-xs text-slate-400 dark:text-slate-500">No custom invitation codes issued yet.</p>
           )}
         </div>
+      </div>
+      {/* Audit Log Retention & Automated Archival */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                Audit Log Retention &amp; Archival ({auditArchiveStats?.retentionDays || Number(settingsMap.audit_log_retention_days || 90)}-Day Policy)
+              </h3>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Audit logs older than the configured retention period are automatically archived on a recurring schedule or via manual cleanup.
+              {auditArchiveStats && (
+                <span className="ml-1 font-medium text-slate-700 dark:text-slate-300">
+                  Active: {auditArchiveStats.activeCount} · Archived: {auditArchiveStats.archivedCount} · Eligible (&gt;{auditArchiveStats.retentionDays}d): {auditArchiveStats.eligibleCount}
+                </span>
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={archivingLogs}
+            onClick={async () => {
+              if (archivingLogs) return;
+              setArchivingLogs(true);
+              try {
+                const retentionDays = Number(settingsMap.audit_log_retention_days || auditArchiveStats?.retentionDays || 90);
+                const res = await apiRequest<{ deletedCount?: number; retentionDays?: number; message?: string; stats?: any }>('/api/admin/audit-logs/archive', {
+                  method: 'POST',
+                  body: { retention_days: retentionDays, mode: 'archive' },
+                });
+                if (res?.stats) setAuditArchiveStats(res.stats);
+                const msg =
+                  res?.message ||
+                  `Deleted ${res?.deletedCount ?? 0} audit log record(s) older than ${res?.retentionDays ?? retentionDays} days.`;
+                setLastArchiveMessage(msg);
+                onNotify(msg, 'success');
+                onDataChanged();
+              } catch (err: any) {
+                onNotify(err.message || 'Audit log archival failed.', 'error');
+              } finally {
+                setArchivingLogs(false);
+              }
+            }}
+            className="px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+          >
+            <Archive className="w-3.5 h-3.5" />
+            <span>{archivingLogs ? 'Archiving...' : 'Archive Logs'}</span>
+          </button>
+        </div>
+        {lastArchiveMessage && (
+          <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+            <span>{lastArchiveMessage}</span>
+            <button type="button" onClick={() => setLastArchiveMessage(null)} className="font-semibold hover:underline shrink-0">
+              Dismiss
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

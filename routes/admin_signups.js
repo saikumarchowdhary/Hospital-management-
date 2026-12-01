@@ -25,8 +25,9 @@ export function registerAdminSignupsRoutes(router, db, broker) {
     const pendingItems = requests.filter((r) => r.status === 'Pending');
     const pendingCount = pendingItems.length;
     const pendingDoctorsCount = pendingItems.filter((r) => r.requested_role === 'doctor').length;
-    const pendingStaffCount = pendingItems.filter((r) => r.requested_role !== 'doctor').length;
-    res.json({ requests, pendingCount, pendingDoctorsCount, pendingStaffCount });
+    const pendingHrCount = pendingItems.filter((r) => r.requested_role === 'hr').length;
+    const pendingStaffCount = pendingItems.filter((r) => r.requested_role !== 'doctor' && r.requested_role !== 'hr').length;
+    res.json({ requests, pendingCount, pendingDoctorsCount, pendingStaffCount, pendingHrCount });
   }));
 
   router.post('/signup-requests/:id/approve', asyncHandler(async (req, res) => {

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Users, Plus, X, Eye, HeartPulse, FileText, AlertCircle, Download, Printer, ArrowUpRight, ArrowDownRight, Minus } from 'lucide-react';
-import { apiRequest } from '../lib/api';
-import { downloadPatientRegistryPdf } from '../lib/pdfGenerators';
+import { Users, Plus, X, Eye, HeartPulse, FileText, AlertCircle, Download, Printer, ArrowUpRight, ArrowDownRight, Minus, Trash2, Upload, ShieldAlert, Activity, FolderOpen } from 'lucide-react';
+import { apiRequest, getAccessToken } from '../lib/api';
+import { downloadDischargeSummaryPdf, downloadLabReportPdf, downloadPatientRegistryPdf, downloadRadiologyReportPdf } from '../lib/pdfGenerators';
 import { VitalsTrendChart } from './VitalsTrendChart';
 
 type BaselineMode = 'earliest' | 'previous' | 'average';
@@ -71,6 +71,24 @@ export const PatientsPanel: React.FC<Props> = ({ searchQuery, userRole, onNotify
     address: '',
   });
 
+  const [healthRecords, setHealthRecords] = useState<any>(null);
+  const [walletTab, setWalletTab] = useState<'reports' | 'visits' | 'history' | 'documents'>('reports');
+  const [allergyForm, setAllergyForm] = useState({ allergen: '', reaction: '', severity: 'Moderate' });
+  const [chronicForm, setChronicForm] = useState({ condition_name: '', diagnosed_date: '', status: 'Active', notes: '' });
+  const [familyForm, setFamilyForm] = useState({ relation: 'Parent', condition_name: '', age_at_diagnosis: '', notes: '' });
+  const [docForm, setDocForm] = useState({ title: '', category: 'External Medical Report' });
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+
+  const loadHealthRecords = async (pid: number) => {
+    try {
+      const rec = await apiRequest(`/api/clinical/records/${pid}`);
+      setHealthRecords(rec);
+    } catch {
+      setHealthRecords(null);
+    }
+  };
+
   const loadPatients = async () => {
     setLoading(true);
     try {
@@ -78,10 +96,14 @@ export const PatientsPanel: React.FC<Props> = ({ searchQuery, userRole, onNotify
         const res = await apiRequest('/api/patients/me/dashboard');
         setPatients(res.profile ? [res.profile] : []);
         setMyVitals(Array.isArray(res.vitals) ? res.vitals : []);
+        if (res.profile?.id) {
+          await loadHealthRecords(res.profile.id);
+        }
       } else {
         const res = await apiRequest('/api/patients');
         setPatients(res.patients || []);
         setMyVitals([]);
+        setHealthRecords(null);
       }
     } catch (e: any) {
       onNotify(e.message || 'Unable to load patients', 'error');
@@ -93,6 +115,141 @@ export const PatientsPanel: React.FC<Props> = ({ searchQuery, userRole, onNotify
   useEffect(() => {
     loadPatients();
   }, [userRole, refreshSignal]);
+
+  const activePatientId = patients[0]?.id;
+  const activePatientName = patients[0]?.full_name || 'Patient';
+
+  const handleAuditAction = async (action: string, entityType: string, entityId: number) => {
+    if (!activePatientId) return;
+    apiRequest(`/api/clinical/records/${activePatientId}/audit`, {
+      method: 'POST',
+      body: { action, entity_type: entityType, entity_id: entityId },
+    }).catch(() => {});
+  };
+
+  const handleAddAllergy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePatientId || !allergyForm.allergen.trim()) return;
+    try {
+      await apiRequest('/api/clinical/allergies', {
+        method: 'POST',
+        body: { ...allergyForm, patient_id: activePatientId },
+      });
+      setAllergyForm({ allergen: '', reaction: '', severity: 'Moderate' });
+      onNotify('Allergy added to health profile.', 'success');
+      await loadHealthRecords(activePatientId);
+    } catch (err: any) {
+      onNotify(err.message || 'Could not add allergy.', 'error');
+    }
+  };
+
+  const handleDeleteAllergy = async (id: number) => {
+    try {
+      await apiRequest(`/api/clinical/allergies/${id}`, { method: 'DELETE' });
+      onNotify('Allergy removed.', 'success');
+      if (activePatientId) await loadHealthRecords(activePatientId);
+    } catch (err: any) {
+      onNotify(err.message || 'Could not delete allergy.', 'error');
+    }
+  };
+
+  const handleAddChronic = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePatientId || !chronicForm.condition_name.trim()) return;
+    try {
+      await apiRequest('/api/clinical/chronic-conditions', {
+        method: 'POST',
+        body: { ...chronicForm, patient_id: activePatientId },
+      });
+      setChronicForm({ condition_name: '', diagnosed_date: '', status: 'Active', notes: '' });
+      onNotify('Chronic condition recorded.', 'success');
+      await loadHealthRecords(activePatientId);
+    } catch (err: any) {
+      onNotify(err.message || 'Could not add chronic condition.', 'error');
+    }
+  };
+
+  const handleDeleteChronic = async (id: number) => {
+    try {
+      await apiRequest(`/api/clinical/chronic-conditions/${id}`, { method: 'DELETE' });
+      if (activePatientId) await loadHealthRecords(activePatientId);
+    } catch (err: any) {
+      onNotify(err.message || 'Could not delete condition.', 'error');
+    }
+  };
+
+  const handleAddFamily = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activePatientId || !familyForm.condition_name.trim()) return;
+    try {
+      await apiRequest('/api/clinical/family-history', {
+        method: 'POST',
+        body: { ...familyForm, patient_id: activePatientId },
+      });
+      setFamilyForm({ relation: 'Parent', condition_name: '', age_at_diagnosis: '', notes: '' });
+      onNotify('Family medical history updated.', 'success');
+      await loadHealthRecords(activePatientId);
+    } catch (err: any) {
+      onNotify(err.message || 'Could not add family history.', 'error');
+    }
+  };
+
+  const handleDeleteFamily = async (id: number) => {
+    try {
+      await apiRequest(`/api/clinical/family-history/${id}`, { method: 'DELETE' });
+      if (activePatientId) await loadHealthRecords(activePatientId);
+    } catch (err: any) {
+      onNotify(err.message || 'Could not remove family history entry.', 'error');
+    }
+  };
+
+  const handleUploadDocument = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!docFile || !docForm.title.trim()) {
+      onNotify('Please provide document title and select a file.', 'error');
+      return;
+    }
+    setUploadingDoc(true);
+    try {
+      const fd = new FormData();
+      fd.append('title', docForm.title.trim());
+      fd.append('category', docForm.category);
+      fd.append('document', docFile);
+      await apiRequest('/api/patients/me/documents', { method: 'POST', body: fd });
+      setDocForm({ title: '', category: 'External Medical Report' });
+      setDocFile(null);
+      onNotify('Health document uploaded to your wallet.', 'success');
+      if (activePatientId) await loadHealthRecords(activePatientId);
+    } catch (err: any) {
+      onNotify(err.message || 'Failed uploading document.', 'error');
+    } finally {
+      setUploadingDoc(false);
+    }
+  };
+
+  const handleDownloadAttachment = async (docItem: any) => {
+    if (!docItem?.attachment_id) return;
+    try {
+      const token = getAccessToken();
+      const res = await fetch(`/api/admin/attachments/${docItem.attachment_id}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error('Unable to download file.');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = docItem.original_name || `${docItem.title || 'document'}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      handleAuditAction('patient_document.downloaded', 'document', docItem.id);
+    } catch (err: any) {
+      onNotify(err.message || 'Could not download attachment.', 'error');
+    }
+  };
 
   // Real-time local client-side filter as user types without API round-trip
   const filteredPatients = useMemo(() => {
@@ -463,7 +620,425 @@ export const PatientsPanel: React.FC<Props> = ({ searchQuery, userRole, onNotify
       </div>
 
       {userRole === 'patient' && (
-        <VitalsTrendChart vitals={myVitals} patientName={patients[0]?.full_name} />
+        <div className="space-y-6">
+          <VitalsTrendChart vitals={myVitals} patientName={patients[0]?.full_name} />
+
+          {healthRecords && (
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-bold text-base text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <FolderOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                    <span>Personal Health Wallet &amp; Clinical Records</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Diagnostic reports, consultations, discharge summaries, allergies, chronic conditions, and uploaded medical documents.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1 border border-slate-200 dark:border-slate-700 rounded-xl p-1 bg-slate-50 dark:bg-slate-800/70">
+                  {[
+                    { id: 'reports', label: 'Lab & Radiology' },
+                    { id: 'visits', label: 'Consults & Discharges' },
+                    { id: 'history', label: 'Allergies & History' },
+                    { id: 'documents', label: 'Documents' },
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setWalletTab(t.id as any)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        walletTab === t.id
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-5 space-y-5 text-xs">
+                {walletTab === 'reports' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div className="space-y-3">
+                      <h4 className="font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400">
+                        Laboratory Results ({healthRecords.labReports?.length || 0})
+                      </h4>
+                      {(!healthRecords.labReports || healthRecords.labReports.length === 0) ? (
+                        <p className="text-slate-400">No laboratory orders on record.</p>
+                      ) : (
+                        healthRecords.labReports.map((lab: any) => {
+                          const released = lab.status === 'Released';
+                          return (
+                            <div key={lab.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-bold text-blue-600 dark:text-blue-400">{lab.order_ref}</span>
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${released ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'}`}>
+                                    {lab.display_status || (released ? 'Released' : 'Pending review')}
+                                  </span>
+                                </div>
+                                <div className="font-semibold text-slate-900 dark:text-slate-100">{lab.test_name}</div>
+                                {released ? (
+                                  <div className="text-slate-600 dark:text-slate-300 font-mono">
+                                    Result: <strong>{lab.result_value}</strong> {lab.unit} (Ref: {lab.reference_range || '—'})
+                                  </div>
+                                ) : (
+                                  <div className="text-slate-500 dark:text-slate-400 italic">
+                                    Report pending clinician release. Findings hidden until finalized.
+                                  </div>
+                                )}
+                              </div>
+                              {released && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await downloadLabReportPdf(lab, activePatientName);
+                                    handleAuditAction('lab_report.pdf_downloaded', 'lab_order', lab.id);
+                                  }}
+                                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold inline-flex items-center gap-1 shrink-0"
+                                >
+                                  <Download className="w-3.5 h-3.5" /> PDF
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      <h4 className="font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400">
+                        Radiology &amp; Imaging ({healthRecords.radiologyReports?.length || 0})
+                      </h4>
+                      {(!healthRecords.radiologyReports || healthRecords.radiologyReports.length === 0) ? (
+                        <p className="text-slate-400">No radiology orders on record.</p>
+                      ) : (
+                        healthRecords.radiologyReports.map((rad: any) => {
+                          const released = rad.status === 'Released';
+                          return (
+                            <div key={rad.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{rad.order_ref}</span>
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${released ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'}`}>
+                                    {rad.display_status || (released ? 'Released' : 'Pending review')}
+                                  </span>
+                                </div>
+                                <div className="font-semibold text-slate-900 dark:text-slate-100">{rad.modality}: {rad.study_name}</div>
+                                {released ? (
+                                  <div className="text-slate-600 dark:text-slate-300 line-clamp-2">
+                                    Impression: {rad.impression || rad.findings}
+                                  </div>
+                                ) : (
+                                  <div className="text-slate-500 dark:text-slate-400 italic">
+                                    Imaging report pending radiologist release.
+                                  </div>
+                                )}
+                              </div>
+                              {released && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await downloadRadiologyReportPdf(rad, activePatientName);
+                                    handleAuditAction('radiology_report.pdf_downloaded', 'radiology_order', rad.id);
+                                  }}
+                                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold inline-flex items-center gap-1 shrink-0"
+                                >
+                                  <Download className="w-3.5 h-3.5" /> PDF
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {walletTab === 'visits' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div className="space-y-3">
+                      <h4 className="font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400">
+                        Past Consultations ({healthRecords.consultations?.length || 0})
+                      </h4>
+                      {(!healthRecords.consultations || healthRecords.consultations.length === 0) ? (
+                        <p className="text-slate-400">No consultation notes recorded yet.</p>
+                      ) : (
+                        healthRecords.consultations.map((c: any) => (
+                          <div key={c.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 space-y-1">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-slate-900 dark:text-slate-100">{c.doctor_name}</span>
+                              <span className="font-mono text-[11px] text-slate-400">{String(c.created_at || '').slice(0, 10)}</span>
+                            </div>
+                            <div className="text-slate-600 dark:text-slate-300"><strong>Complaint:</strong> {c.chief_complaint}</div>
+                            {c.treatment_plan && <div className="text-slate-600 dark:text-slate-300"><strong>Plan:</strong> {c.treatment_plan}</div>}
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      <h4 className="font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400">
+                        Discharge Summaries ({healthRecords.discharges?.length || 0})
+                      </h4>
+                      {(!healthRecords.discharges || healthRecords.discharges.length === 0) ? (
+                        <p className="text-slate-400">No inpatient discharge records found.</p>
+                      ) : (
+                        healthRecords.discharges.map((dis: any) => (
+                          <div key={dis.id} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-start justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="font-mono font-bold text-blue-600 dark:text-blue-400">{dis.admission_ref}</div>
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">{dis.final_diagnosis || 'Inpatient Discharge'}</div>
+                              <div className="text-slate-500 dark:text-slate-400">Discharged: {String(dis.discharged_at || '').slice(0, 10)}</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await downloadDischargeSummaryPdf(dis, activePatientName);
+                                handleAuditAction('discharge_summary.pdf_downloaded', 'discharge_record', dis.id);
+                              }}
+                              className="px-3 py-1.5 bg-slate-900 dark:bg-slate-700 text-white rounded-lg font-semibold inline-flex items-center gap-1 shrink-0"
+                            >
+                              <Download className="w-3.5 h-3.5" /> PDF
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {walletTab === 'history' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    {/* Allergies */}
+                    <div className="space-y-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700">
+                      <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <ShieldAlert className="w-4 h-4 text-rose-500" />
+                        <span>Known Allergies</span>
+                      </h4>
+                      <form onSubmit={handleAddAllergy} className="space-y-2">
+                        <input
+                          required
+                          placeholder="Allergen (e.g., Penicillin)"
+                          value={allergyForm.allergen}
+                          onChange={(e) => setAllergyForm({ ...allergyForm, allergen: e.target.value })}
+                          className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            placeholder="Reaction"
+                            value={allergyForm.reaction}
+                            onChange={(e) => setAllergyForm({ ...allergyForm, reaction: e.target.value })}
+                            className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                          />
+                          <select
+                            value={allergyForm.severity}
+                            onChange={(e) => setAllergyForm({ ...allergyForm, severity: e.target.value })}
+                            className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                          >
+                            <option value="Mild">Mild</option>
+                            <option value="Moderate">Moderate</option>
+                            <option value="Severe">Severe</option>
+                          </select>
+                        </div>
+                        <button type="submit" className="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-semibold">
+                          Add Allergy
+                        </button>
+                      </form>
+                      <div className="space-y-1.5">
+                        {(healthRecords.allergies || []).map((a: any) => (
+                          <div key={a.id} className="flex items-center justify-between p-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-700">
+                            <div>
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">{a.allergen}</div>
+                              <div className="text-[11px] text-slate-500">{a.severity} {a.reaction ? `· ${a.reaction}` : ''}</div>
+                            </div>
+                            <button type="button" onClick={() => handleDeleteAllergy(a.id)} className="text-slate-400 hover:text-rose-500 p-1">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Chronic Conditions */}
+                    <div className="space-y-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700">
+                      <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <Activity className="w-4 h-4 text-amber-500" />
+                        <span>Chronic Conditions</span>
+                      </h4>
+                      <form onSubmit={handleAddChronic} className="space-y-2">
+                        <input
+                          required
+                          placeholder="Condition (e.g., Type 2 Diabetes)"
+                          value={chronicForm.condition_name}
+                          onChange={(e) => setChronicForm({ ...chronicForm, condition_name: e.target.value })}
+                          className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            type="date"
+                            value={chronicForm.diagnosed_date}
+                            onChange={(e) => setChronicForm({ ...chronicForm, diagnosed_date: e.target.value })}
+                            className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                          />
+                          <select
+                            value={chronicForm.status}
+                            onChange={(e) => setChronicForm({ ...chronicForm, status: e.target.value })}
+                            className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                          >
+                            <option value="Active">Active</option>
+                            <option value="Managed">Managed</option>
+                            <option value="Resolved">Resolved</option>
+                          </select>
+                        </div>
+                        <button type="submit" className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold">
+                          Add Condition
+                        </button>
+                      </form>
+                      <div className="space-y-1.5">
+                        {(healthRecords.chronicConditions || []).map((c: any) => (
+                          <div key={c.id} className="flex items-center justify-between p-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-700">
+                            <div>
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">{c.condition_name}</div>
+                              <div className="text-[11px] text-slate-500">{c.status} {c.diagnosed_date ? `· Since ${c.diagnosed_date}` : ''}</div>
+                            </div>
+                            <button type="button" onClick={() => handleDeleteChronic(c.id)} className="text-slate-400 hover:text-rose-500 p-1">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Family History */}
+                    <div className="space-y-3 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700">
+                      <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-indigo-500" />
+                        <span>Family Medical History</span>
+                      </h4>
+                      <form onSubmit={handleAddFamily} className="space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <select
+                            value={familyForm.relation}
+                            onChange={(e) => setFamilyForm({ ...familyForm, relation: e.target.value })}
+                            className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                          >
+                            <option value="Parent">Parent</option>
+                            <option value="Sibling">Sibling</option>
+                            <option value="Grandparent">Grandparent</option>
+                            <option value="Other">Other</option>
+                          </select>
+                          <input
+                            placeholder="Age (e.g., 52)"
+                            value={familyForm.age_at_diagnosis}
+                            onChange={(e) => setFamilyForm({ ...familyForm, age_at_diagnosis: e.target.value })}
+                            className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                          />
+                        </div>
+                        <input
+                          required
+                          placeholder="Condition (e.g., Hypertension)"
+                          value={familyForm.condition_name}
+                          onChange={(e) => setFamilyForm({ ...familyForm, condition_name: e.target.value })}
+                          className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                        />
+                        <button type="submit" className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold">
+                          Add Family Entry
+                        </button>
+                      </form>
+                      <div className="space-y-1.5">
+                        {(healthRecords.familyHistory || []).map((fh: any) => (
+                          <div key={fh.id} className="flex items-center justify-between p-2 bg-white dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-700">
+                            <div>
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">{fh.relation}: {fh.condition_name}</div>
+                              {fh.age_at_diagnosis && <div className="text-[11px] text-slate-500">Diagnosed at age {fh.age_at_diagnosis}</div>}
+                            </div>
+                            <button type="button" onClick={() => handleDeleteFamily(fh.id)} className="text-slate-400 hover:text-rose-500 p-1">
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {walletTab === 'documents' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    <form onSubmit={handleUploadDocument} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700 space-y-3">
+                      <h4 className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <Upload className="w-4 h-4 text-blue-600" />
+                        <span>Upload External Medical Record</span>
+                      </h4>
+                      <input
+                        required
+                        placeholder="Document Title (e.g., Outside MRI Scan)"
+                        value={docForm.title}
+                        onChange={(e) => setDocForm({ ...docForm, title: e.target.value })}
+                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                      />
+                      <select
+                        value={docForm.category}
+                        onChange={(e) => setDocForm({ ...docForm, category: e.target.value })}
+                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg"
+                      >
+                        <option value="External Medical Report">External Medical Report</option>
+                        <option value="Prior Prescription">Prior Prescription</option>
+                        <option value="Vaccination Record">Vaccination Record</option>
+                        <option value="Insurance Card">Insurance Card</option>
+                      </select>
+                      <input
+                        required
+                        type="file"
+                        accept=".pdf,image/*,.txt"
+                        onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                        className="w-full text-[11px] text-slate-600 dark:text-slate-300"
+                      />
+                      <button
+                        type="submit"
+                        disabled={uploadingDoc}
+                        className="w-full py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg font-semibold"
+                      >
+                        {uploadingDoc ? 'Uploading...' : 'Upload Document'}
+                      </button>
+                    </form>
+
+                    <div className="lg:col-span-2 space-y-2.5">
+                      <h4 className="font-bold uppercase tracking-wider text-[11px] text-slate-500 dark:text-slate-400">
+                        Stored Documents ({healthRecords.documents?.length || 0})
+                      </h4>
+                      {(!healthRecords.documents || healthRecords.documents.length === 0) ? (
+                        <p className="text-slate-400">No uploaded documents yet.</p>
+                      ) : (
+                        healthRecords.documents.map((d: any) => (
+                          <div key={d.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between gap-3">
+                            <div>
+                              <div className="font-semibold text-slate-900 dark:text-slate-100">{d.title}</div>
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                {d.category} · {d.source || 'Upload'} {d.original_name ? `· ${d.original_name}` : ''}
+                              </div>
+                            </div>
+                            {d.attachment_id && (
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadAttachment(d)}
+                                className="px-3 py-1.5 bg-slate-900 dark:bg-slate-700 text-white rounded-lg font-semibold inline-flex items-center gap-1"
+                              >
+                                <Download className="w-3.5 h-3.5" /> Download
+                              </button>
+                            )}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="print-only print-doc-footer">

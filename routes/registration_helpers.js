@@ -384,6 +384,16 @@ export function approveSignupRequestTx(db, broker, { requestId = null, userId = 
       }
     }
 
+    if (targetRole.code === 'hr') {
+      const existingHr = db.get('SELECT id FROM hr_profiles WHERE user_id = ?', [targetUid]);
+      const empRef = request?.employee_id || db.get('SELECT employee_code FROM employee_profiles WHERE user_id = ?', [targetUid])?.employee_code || null;
+      if (existingHr) {
+        db.run("UPDATE hr_profiles SET status = 'active', department_id = ?, employee_id_ref = COALESCE(?, employee_id_ref), updated_at = datetime('now') WHERE user_id = ?", [targetDeptId, empRef, targetUid]);
+      } else {
+        db.run("INSERT INTO hr_profiles (user_id, employee_id_ref, department_id, status) VALUES (?, ?, ?, 'active')", [targetUid, empRef, targetDeptId]);
+      }
+    }
+
     if (targetRole.code === 'doctor') {
       const existingDoc = db.get('SELECT id FROM doctor_profiles WHERE user_id = ?', [targetUid]);
       if (!existingDoc) {
@@ -486,6 +496,7 @@ export function rejectSignupRequestTx(db, broker, { requestId = null, userId = n
        WHERE id = ?`,
       [adminUserId, cleanReason, targetUid]
     );
+    db.run("UPDATE hr_profiles SET status = 'rejected', updated_at = datetime('now') WHERE user_id = ?", [targetUid]);
     logAudit(db, {
       actorUserId: adminUserId,
       actorRole: 'admin',

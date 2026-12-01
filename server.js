@@ -34,11 +34,12 @@ import { createPublisherRouter } from './routes/publisher.js';
 import { createRadiologyRouter } from './routes/radiology.js';
 import { createReportsRouter } from './routes/reports.js';
 import { createIntegrationsRouter } from './routes/integrations.js';
-import { createTeleconsultRouter, markTeleconsultNoShows, processAppointmentReminders } from './routes/teleconsult.js';
+import { createTeleconsultRouter, expireStaleSlotHolds, markTeleconsultNoShows, processAppointmentReminders } from './routes/teleconsult.js';
 import { createFeedbackRouter } from './routes/feedback.js';
 import { EventBroker } from './services/events.js';
 import { BedNotificationBatcher } from './services/bedNotificationBatcher.js';
 import { attachWebSocketServer } from './services/websocket.js';
+import { archiveOldAuditLogs, getConfiguredAuditRetentionDays } from './services/audit.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,7 +49,9 @@ export function createHmsApp(options = {}) {
   runMigrations(db);
   seedReferenceData(db);
   if (options.seedDemo === true) {
-    seedDemoData(db);
+    try {
+      seedDemoData(db, true);
+    } catch {}
   }
   bootstrapAdminFromEnv(db);
 
@@ -207,7 +210,7 @@ export function createHmsApp(options = {}) {
   app.use('/api/patients', createPatientsRouter(db, broker, authenticate, upload));
   app.use('/api/doctors', createDoctorsRouter(db, authenticate, broker));
   app.use('/api/appointments', createAppointmentsRouter(db, broker, authenticate));
-  app.use('/api/clinical', createClinicalRouter(db, broker, authenticate));
+  app.use('/api/clinical', createClinicalRouter(db, broker, authenticate, upload));
   app.use('/api/nursing', createNursingRouter(db, broker, authenticate));
   app.use('/api/admissions', createAdmissionsRouter(db, broker, authenticate));
   app.use('/api/beds', createBedsRouter(db, authenticate, broker));
@@ -217,7 +220,7 @@ export function createHmsApp(options = {}) {
   app.use('/api/bloodbank', createBloodBankRouter(db, broker, authenticate));
   app.use('/api/billing', createBillingRouter(db, broker, authenticate));
   app.use('/api/insurance', createInsuranceRouter(db, broker, authenticate));
-  app.use('/api/hr', createHrRouter(db, broker, authenticate, upload));
+  app.use('/api/hr', createHrRouter(db, broker, authenticate, upload, uploadDir));
   app.use('/api/publisher', createPublisherRouter(db, broker, authenticate, upload));
   app.use('/api/campaigns', createCampaignsRouter(db, broker, authenticate, upload));
   app.use('/api/housekeeping', createHousekeepingRouter(db, broker, authenticate));
@@ -256,6 +259,37 @@ export function createHmsApp(options = {}) {
     reminderTimer.unref?.();
   }
 
+  if (options.enableSlotHoldTimer !== false) {
+    const slotHoldTimer = setInterval(() => {
+      try {
+        expireStaleSlotHolds(db, broker);
+      } catch {
+        // Keep server resilient if slot-hold cleanup hits a transient lock
+      }
+    }, Number(options.slotHoldIntervalMs || 30000));
+    slotHoldTimer.unref?.();
+  }
+
+  if (options.enableAuditArchiveTimer !== false) {
+    const resolveRetentionDays = () =>
+      options.auditRetentionDays !== undefined
+        ? Number(options.auditRetentionDays)
+        : getConfiguredAuditRetentionDays(db);
+    try {
+      archiveOldAuditLogs(db, { retentionDays: resolveRetentionDays(), actorRole: 'system', broker });
+    } catch {
+      // Non-fatal if initial audit archive encounters a transient lock
+    }
+    const auditArchiveTimer = setInterval(() => {
+      try {
+        archiveOldAuditLogs(db, { retentionDays: resolveRetentionDays(), actorRole: 'system', broker });
+      } catch {
+        // Keep server resilient if scheduled audit archival encounters a transient lock
+      }
+    }, Number(options.auditArchiveIntervalMs || 6 * 60 * 60 * 1000));
+    auditArchiveTimer.unref?.();
+  }
+
   const distDir = path.join(__dirname, 'dist');
   const publicDir = path.join(__dirname, 'public');
   const staticDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : publicDir;
@@ -274,7 +308,8 @@ export function createHmsApp(options = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.PORT || 3000);
-  const { app, attachWebSocket } = createHmsApp();
+  const shouldSeed = process.env.SEED_DEMO !== 'false';
+  const { app, attachWebSocket } = createHmsApp({ seedDemo: shouldSeed });
   const server = app.listen(port, '0.0.0.0', () => {
     console.log(`MediCore HMS running at http://localhost:${port}`);
   });

@@ -91,6 +91,9 @@ export function createAppointmentsRouter(db, broker, authenticate) {
   router.patch('/:id/status', asyncHandler(async (req, res) => {
     const { status, new_date, new_time, notes } = req.body;
     if (!status) throw new AppError(400, 'Target status is required.');
+    if (!['admin', 'doctor', 'receptionist', 'nurse', 'case_manager', 'patient', 'department_admin'].includes(req.user.role)) {
+      throw new AppError(403, 'Access denied to appointment modifications.');
+    }
     if (req.user.role === 'patient' && !['Cancelled', 'Rescheduled'].includes(status)) {
       throw new AppError(403, 'Patients may only cancel or reschedule appointments.');
     }
@@ -103,6 +106,19 @@ export function createAppointmentsRouter(db, broker, authenticate) {
       notes
     });
     res.json({ appointment: updated });
+  }));
+
+  router.post('/:id/token', asyncHandler(async (req, res) => {
+    if (!['admin', 'receptionist', 'nurse'].includes(req.user.role)) {
+      throw new AppError(403, 'Only reception, nursing, or admin staff may issue OPD check-in tokens.');
+    }
+    const updated = transitionAppointmentTx(db, broker, {
+      appointmentId: Number(req.params.id),
+      toStatus: 'Checked In',
+      actor: req.user,
+      notes: req.body?.notes || 'OPD token issued & checked in'
+    });
+    res.json({ appointment: updated, token_number: updated.token_number });
   }));
 
   return router;

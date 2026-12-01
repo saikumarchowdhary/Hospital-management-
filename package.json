@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node server.js",
-    "start": "node server.js",
+    "start": "vite build && node server.js",
     "test": "node --test tests/*.test.js",
     "seed:demo": "node scripts/seed-demo.js",
     "build": "vite build",

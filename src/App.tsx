@@ -68,7 +68,7 @@ import {
   CartesianGrid,
   Treemap
 } from 'recharts';
-import { apiRequest, buildWsUrl, setAccessToken } from './lib/api';
+import { apiRequest, buildWsUrl, getAccessToken, markSessionActive, onSessionExpired, refreshSession, setAccessToken } from './lib/api';
 import { PatientsPanel } from './components/PatientsPanel';
 import { DoctorsAppointmentsPanel } from './components/DoctorsAppointmentsPanel';
 import { BillingInsurancePanel } from './components/BillingInsurancePanel';
@@ -79,7 +79,7 @@ import { AdminSignupsPanel } from './components/AdminSignupsPanel';
 import { AddAdminPanel } from './components/AddAdminPanel';
 import { AdminDashboardPanel } from './components/AdminDashboardPanel';
 import { DepartmentAdminDashboardPanel } from './components/DepartmentAdminDashboardPanel';
-import { HrDashboardPanel } from './components/HrDashboardPanel';
+import { HrDashboardPanel, HrSubTab } from './components/HrDashboardPanel';
 import { PublisherDashboardPanel } from './components/PublisherDashboardPanel';
 import { ApproverDashboardPanel } from './components/ApproverDashboardPanel';
 import { DoctorScheduleWizardModal } from './components/DoctorScheduleWizardModal';
@@ -89,9 +89,17 @@ import { PrescriptionsPanel } from './components/PrescriptionsPanel';
 import { PrescriptionVerifyPage } from './components/PrescriptionVerifyPage';
 import { AdminQrLabelsPanel } from './components/AdminQrLabelsPanel';
 import { PatientFeedbackPanel } from './components/PatientFeedbackPanel';
-import { Megaphone, Building2, ClipboardCheck, FileText, QrCode } from 'lucide-react';
+import { AuditDiffViewer } from './components/AuditDiffViewer';
+import { Megaphone, Building2, ClipboardCheck, FileText, QrCode, DollarSign, CalendarDays, Stethoscope, Award, Archive, Wrench, Ticket, HeartPulse, Zap } from 'lucide-react';
+import { ALL_16_HOSPITAL_ROLES, findRoleById, findRoleByPath, HospitalRoleDefinition } from './lib/hospitalRoles';
 import { QrScannerModal } from './components/QrScannerModal';
 import { VitalsTrendChart } from './components/VitalsTrendChart';
+import { NotificationsCenterPanel } from './components/NotificationsCenterPanel';
+import { DoctorWorkspacePanel } from './components/DoctorWorkspacePanel';
+import { StaffWorkspacesPanel } from './components/StaffWorkspacesPanel';
+import { EquipmentInventoryPanel } from './components/EquipmentInventoryPanel';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { DoctorQueue } from './features/teleconsult/DoctorQueue';
 import { PreCallCheck } from './features/teleconsult/PreCallCheck';
 import { CallRoom } from './features/teleconsult/CallRoom';
@@ -167,137 +175,6 @@ interface AuthUser {
   doctor_id?: number;
 }
 
-function AuditDiffViewer({ before, after }: { before: any; after: any }) {
-  const [diffMode, setDiffMode] = useState<'visual' | 'raw'>('visual');
-
-  const beforeObj = typeof before === 'object' && before !== null ? before : { value: before };
-  const afterObj = typeof after === 'object' && after !== null ? after : { value: after };
-
-  const allKeys = Array.from(new Set([...Object.keys(beforeObj || {}), ...Object.keys(afterObj || {})]));
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-2">
-          <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Side-by-Side Diff Verification</span>
-          <span className="bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 text-[10px] font-semibold px-2 py-0.5 rounded-full">
-            {allKeys.length} properties analyzed
-          </span>
-        </div>
-        <div className="bg-slate-200 dark:bg-slate-800 p-0.5 rounded-lg flex items-center space-x-1 text-xs">
-          <button
-            onClick={() => setDiffMode('visual')}
-            className={`px-2.5 py-1 rounded-md font-semibold ${diffMode === 'visual' ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'}`}
-          >
-            Visual Property Diff
-          </button>
-          <button
-            onClick={() => setDiffMode('raw')}
-            className={`px-2.5 py-1 rounded-md font-semibold ${diffMode === 'raw' ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'}`}
-          >
-            Raw JSON Split
-          </button>
-        </div>
-      </div>
-
-      {diffMode === 'visual' ? (
-        <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
-          <div className="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            <div className="p-2.5 border-r border-slate-200 dark:border-slate-700 flex items-center space-x-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-              <span>Before State (Previous)</span>
-            </div>
-            <div className="p-2.5 flex items-center space-x-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span>After State (Current / Result)</span>
-            </div>
-          </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-mono">
-            {allKeys.length === 0 ? (
-              <div className="p-4 text-center text-slate-400 dark:text-slate-500 italic">No state changes recorded.</div>
-            ) : (
-              allKeys.map((key) => {
-                const hasBefore = Object.prototype.hasOwnProperty.call(beforeObj, key);
-                const hasAfter = Object.prototype.hasOwnProperty.call(afterObj, key);
-                const valBefore = hasBefore ? beforeObj[key] : undefined;
-                const valAfter = hasAfter ? afterObj[key] : undefined;
-                const isModified = hasBefore && hasAfter && JSON.stringify(valBefore) !== JSON.stringify(valAfter);
-                const isAdded = !hasBefore && hasAfter;
-                const isRemoved = hasBefore && !hasAfter;
-                const isUnchanged = hasBefore && hasAfter && JSON.stringify(valBefore) === JSON.stringify(valAfter);
-
-                let rowBg = 'bg-white dark:bg-slate-900';
-                let beforeHighlight = 'text-slate-700 dark:text-slate-300';
-                let afterHighlight = 'text-slate-700 dark:text-slate-300';
-                let statusBadge = null;
-
-                if (isModified) {
-                  rowBg = 'bg-amber-50/40 dark:bg-amber-950/20';
-                  beforeHighlight = 'text-amber-900 dark:text-amber-200 bg-amber-100/60 dark:bg-amber-950/50 font-semibold';
-                  afterHighlight = 'text-emerald-900 dark:text-emerald-200 bg-emerald-100/60 dark:bg-emerald-950/50 font-semibold';
-                  statusBadge = <span className="text-[10px] bg-amber-200 dark:bg-amber-900/70 text-amber-900 dark:text-amber-200 px-1.5 py-0.5 rounded font-sans">Modified</span>;
-                } else if (isAdded) {
-                  rowBg = 'bg-emerald-50/30 dark:bg-emerald-950/20';
-                  beforeHighlight = 'text-slate-400 dark:text-slate-500 italic';
-                  afterHighlight = 'text-emerald-900 dark:text-emerald-200 bg-emerald-100/70 dark:bg-emerald-950/50 font-semibold';
-                  statusBadge = <span className="text-[10px] bg-emerald-200 dark:bg-emerald-900/70 text-emerald-900 dark:text-emerald-200 px-1.5 py-0.5 rounded font-sans">Added</span>;
-                } else if (isRemoved) {
-                  rowBg = 'bg-rose-50/30 dark:bg-rose-950/20';
-                  beforeHighlight = 'text-rose-900 dark:text-rose-200 bg-rose-100/70 dark:bg-rose-950/50 font-semibold';
-                  afterHighlight = 'text-slate-400 dark:text-slate-500 italic';
-                  statusBadge = <span className="text-[10px] bg-rose-200 dark:bg-rose-900/70 text-rose-900 dark:text-rose-200 px-1.5 py-0.5 rounded font-sans">Removed</span>;
-                }
-
-                return (
-                  <div key={key} className={`grid grid-cols-2 items-stretch ${rowBg} hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors`}>
-                    <div className="p-2.5 border-r border-slate-200 dark:border-slate-700 break-all flex flex-col justify-between">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-slate-800 dark:text-slate-200 font-sans">{key}</span>
-                        {statusBadge}
-                      </div>
-                      <div className={`p-1.5 rounded ${beforeHighlight}`}>
-                        {hasBefore ? (typeof valBefore === 'object' ? JSON.stringify(valBefore, null, 2) : String(valBefore)) : '(not present)'}
-                      </div>
-                    </div>
-                    <div className="p-2.5 break-all flex flex-col justify-between">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold text-slate-800 dark:text-slate-200 font-sans">{key}</span>
-                        {isUnchanged && <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded font-sans">Unchanged</span>}
-                      </div>
-                      <div className={`p-1.5 rounded ${afterHighlight}`}>
-                        {hasAfter ? (typeof valAfter === 'object' ? JSON.stringify(valAfter, null, 2) : String(valAfter)) : '(removed)'}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <div className="text-xs font-bold text-amber-800 dark:text-amber-300 mb-1 flex items-center gap-1">
-              <Code className="w-3.5 h-3.5" /> Before State (Raw JSON)
-            </div>
-            <pre className="bg-slate-950 text-emerald-400 p-3 rounded-lg text-xs font-mono overflow-x-auto max-h-80">
-              {JSON.stringify(before, null, 2)}
-            </pre>
-          </div>
-          <div>
-            <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1 flex items-center gap-1">
-              <Code className="w-3.5 h-3.5" /> After State (Raw JSON)
-            </div>
-            <pre className="bg-slate-950 text-emerald-400 p-3 rounded-lg text-xs font-mono overflow-x-auto max-h-80">
-              {JSON.stringify(after, null, 2)}
-            </pre>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function App() {
   const [verifyPrescriptionRef, setVerifyPrescriptionRef] = useState<string | null>(() => {
     const m = /^\/verify\/prescription\/([^/]+)\/?$/i.exec(window.location.pathname);
@@ -321,7 +198,9 @@ export default function App() {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authPortal, setAuthPortal] = useState<LoginPortalType>('patient');
-  const [authInitialTab, setAuthInitialTab] = useState<'login' | 'register'>('login');
+  const [authRoleId, setAuthRoleId] = useState<string>('patient');
+  const [landingRoleCategory, setLandingRoleCategory] = useState<string>('All');
+  const [authInitialTab, setAuthInitialTab] = useState<'login' | 'register' | 'forgot'>('login');
   const [authInitialAccountType, setAuthInitialAccountType] = useState<AccountTypeOption | undefined>(undefined);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [demoAccounts, setDemoAccounts] = useState<any[]>([]);
@@ -341,12 +220,29 @@ export default function App() {
   const [newRoleOpen, setNewRoleOpen] = useState(false);
   const [newRoleForm, setNewRoleForm] = useState({ code: '', name: '', description: '', is_staff: true });
   const [deptAdminSubTab, setDeptAdminSubTab] = useState<'overview' | 'employees' | 'patients_ops' | 'leaves' | 'activity'>('overview');
-  const [hrSubTab, setHrSubTab] = useState<'overview' | 'employees' | 'vacancies' | 'candidates' | 'interviews' | 'offers' | 'reports'>('overview');
+  const [hrSubTab, setHrSubTab] = useState<HrSubTab>('overview');
   const [pubSubTab, setPubSubTab] = useState<'overview' | 'notices' | 'campaigns' | 'acknowledgements'>('overview');
   const [appSubTab, setAppSubTab] = useState<'pending_notices' | 'urgent' | 'pending_campaigns' | 'history'>('pending_notices');
   const [logPage, setLogPage] = useState(1);
   const LOG_PAGE_SIZE = 15;
   const [profileForm, setProfileForm] = useState({ full_name: '', phone: '' });
+  const [patientProfileForm, setPatientProfileForm] = useState({
+    full_name: '',
+    phone: '',
+    dob: '',
+    gender: 'Female',
+    blood_group: 'O+',
+    address: '',
+    emergency_contact_name: '',
+    emergency_contact_phone: '',
+  });
+  const [sosOpen, setSosOpen] = useState(false);
+  const [sosForm, setSosForm] = useState({
+    emergency_type: 'Medical Emergency',
+    contact_phone: '',
+    location_text: '',
+    notes: '',
+  });
   const [pwdForm, setPwdForm] = useState({ current_password: '', new_password: '', confirm_password: '' });
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [scannedResultRecord, setScannedResultRecord] = useState<{ raw: string; parsed: any } | null>(null);
@@ -473,11 +369,26 @@ export default function App() {
   const [beds, setBeds] = useState<any[]>([]);
   const [wards, setWards] = useState<Array<{ id: number; name: string; ward_type?: string }>>([]);
   const [patientDashboard, setPatientDashboard] = useState<any>(null);
+  const [doctorDashboard, setDoctorDashboard] = useState<any>(null);
   const [doctorPatients, setDoctorPatients] = useState<any[]>([]);
   const [selectedMonitorPatientId, setSelectedMonitorPatientId] = useState<string>('');
   const [monitorPatientVitals, setMonitorPatientVitals] = useState<any[]>([]);
   const [activityLogs, setActivityLogs] = useState<any[]>([]);
   const [rbacOverview, setRbacOverview] = useState<any>(null);
+  const [auditArchiveStats, setAuditArchiveStats] = useState<{
+    activeCount: number;
+    archivedCount: number;
+    eligibleCount: number;
+    retentionDays: number;
+    lastArchivedAt: string | null;
+  } | null>(null);
+  const [archivingLogs, setArchivingLogs] = useState(false);
+  const [lastArchiveResult, setLastArchiveResult] = useState<{
+    deletedCount: number;
+    archivedCount: number;
+    retentionDays: number;
+    message: string;
+  } | null>(null);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
   const [bedBatchStatus, setBedBatchStatus] = useState<{
@@ -647,20 +558,39 @@ export default function App() {
 
       if (user.role === 'patient') {
         const pDash = await apiRequest('/api/patients/me/dashboard').catch(() => null);
-        if (pDash) setPatientDashboard(pDash);
+        if (pDash) {
+          setPatientDashboard(pDash);
+          if (pDash.profile) {
+            setPatientProfileForm({
+              full_name: pDash.profile.full_name || user.full_name || '',
+              phone: pDash.profile.phone || user.phone || '',
+              dob: pDash.profile.dob || '',
+              gender: pDash.profile.gender || 'Female',
+              blood_group: pDash.profile.blood_group || 'O+',
+              address: pDash.profile.address || '',
+              emergency_contact_name: pDash.profile.emergency_contact_name || '',
+              emergency_contact_phone: pDash.profile.emergency_contact_phone || '',
+            });
+          }
+        }
       } else {
         setPatientDashboard(null);
       }
 
       if (user.role === 'doctor') {
-        const patListRes = await apiRequest('/api/patients').catch(() => ({ patients: [] }));
+        const [patListRes, dDash] = await Promise.all([
+          apiRequest('/api/patients').catch(() => ({ patients: [] })),
+          apiRequest('/api/doctors/me/dashboard').catch(() => null),
+        ]);
         const patList = patListRes.patients || [];
         setDoctorPatients(patList);
+        if (dDash) setDoctorDashboard(dDash);
         if (patList[0]) {
           const firstId = String(patList[0].id);
           setSelectedMonitorPatientId((prev) => prev || firstId);
         }
       } else {
+        setDoctorDashboard(null);
         setDoctorPatients([]);
         setMonitorPatientVitals([]);
       }
@@ -678,6 +608,9 @@ export default function App() {
         }
         if (adminRes) {
           setRbacOverview(adminRes);
+          if (adminRes.auditArchiveStats) {
+            setAuditArchiveStats(adminRes.auditArchiveStats);
+          }
           const logs = (adminRes.auditLogs || []).map((al: any) => {
             let parsed: any = {};
             try {
@@ -798,14 +731,22 @@ export default function App() {
         const adminExists = Boolean(res?.exists);
         setNeedsSetup(!adminExists);
         const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+        const matchedRole = findRoleByPath(pathname);
+        if (matchedRole) {
+          setAuthRoleId(matchedRole.id);
+          setAuthPortal(matchedRole.portalType);
+          setAuthInitialTab(pathname.startsWith('/register') ? 'register' : 'login');
+          setAuthModalOpen(true);
+          return;
+        }
         if (adminExists && (pathname === '/admin/signup' || pathname === '/admin/register' || pathname === '/admin/create-account')) {
-          window.history.replaceState(null, '', '/login');
+          window.history.replaceState(null, '', '/login/admin');
+          setAuthRoleId('admin');
           setAuthPortal('admin');
           setAuthInitialTab('login');
           setAuthModalOpen(true);
-        } else if (!adminExists && pathname !== '/admin/signup') {
-          window.history.replaceState(null, '', '/admin/signup');
-          setNeedsSetup(true);
+        } else if (!adminExists && pathname === '/admin/signup') {
+          setAuthRoleId('admin');
           setAuthPortal('admin');
           setAuthModalOpen(true);
         }
@@ -824,9 +765,28 @@ export default function App() {
       })
       .catch(() => {});
 
+    const unsubscribeExpired = onSessionExpired((reason) => {
+      setAccessToken(null);
+      markSessionActive(false);
+      setAuthUser(null);
+      setDoctorWizardOpen(false);
+      setBeds([]);
+      setActivityLogs([]);
+      setDashboardStats(null);
+      setActiveTab('dashboard');
+      setAuthInitialAccountType(undefined);
+      setAuthInitialTab('login');
+      setAuthModalOpen(true);
+      notify(reason || 'Session expired. Please sign in again.', 'error');
+    });
+
     apiRequest<{ user: AuthUser }>('/api/auth/me')
       .then((res) => {
         if (res.user) {
+          markSessionActive(true);
+          if (!getAccessToken()) {
+            refreshSession().catch(() => {});
+          }
           setAuthUser(res.user);
           const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
           const parsedTeleconsult = parseTeleconsultRoute(pathname);
@@ -852,6 +812,7 @@ export default function App() {
         }
       })
       .catch(() => {
+        markSessionActive(false);
         const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
         if (/^\/verify\/prescription\/[^/]+$/i.test(pathname)) {
           return;
@@ -870,6 +831,10 @@ export default function App() {
           setAuthModalOpen(true);
         }
       });
+
+    return () => {
+      unsubscribeExpired();
+    };
   }, [loadAuthenticatedWorkspace, getHomeTabForRole, notify]);
 
   // Real multi-user WebSocket client connection
@@ -995,6 +960,7 @@ export default function App() {
 
   const getPortalForRole = useCallback((role?: string | null): LoginPortalType => {
     if (!role || role === 'patient' || role === 'candidate') return 'patient';
+    if (role === 'doctor') return 'doctor';
     if (role === 'admin') return 'admin';
     if (role === 'department_admin') return 'department_admin';
     if (role === 'hr') return 'hr';
@@ -1010,8 +976,10 @@ export default function App() {
         body: { identifier, password, remember: true },
       });
       setAccessToken(res.accessToken || res.token || null);
+      markSessionActive(true);
       setAuthUser(res.user);
       setAuthPortal(getPortalForRole(res.user.role));
+      setAuthInitialAccountType(undefined);
       setAuthModalOpen(false);
       const nextTab = getHomeTabForRole(res.user.role);
       setActiveTab(nextTab);
@@ -1032,11 +1000,14 @@ export default function App() {
     const lastPortal = getPortalForRole(authUser?.role);
     await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setAccessToken(null);
+    markSessionActive(false);
     setAuthUser(null);
+    setDoctorWizardOpen(false);
     setBeds([]);
     setActivityLogs([]);
     setDashboardStats(null);
     setActiveTab('dashboard');
+    setAuthInitialAccountType(undefined);
     setAuthPortal(lastPortal);
     setAuthInitialTab('login');
     window.history.replaceState(null, '', '/');
@@ -1546,6 +1517,43 @@ export default function App() {
     }
   };
 
+  const handleArchiveAuditLogs = async () => {
+    if (archivingLogs) return;
+    setArchivingLogs(true);
+    try {
+      const res = await apiRequest<{
+        archivedCount: number;
+        deletedCount: number;
+        retentionDays: number;
+        stats?: any;
+        message?: string;
+      }>('/api/admin/audit-logs/archive', {
+        method: 'POST',
+        body: { mode: 'archive' },
+      });
+      if (res?.stats) {
+        setAuditArchiveStats(res.stats);
+      }
+      const feedbackMsg =
+        res?.message ||
+        `Deleted ${res?.deletedCount ?? 0} audit log record(s) older than ${res?.retentionDays ?? 90} days.`;
+      setLastArchiveResult({
+        deletedCount: Number(res?.deletedCount ?? 0),
+        archivedCount: Number(res?.archivedCount ?? 0),
+        retentionDays: Number(res?.retentionDays ?? 90),
+        message: feedbackMsg,
+      });
+      notify(feedbackMsg, 'success');
+      if (authUser) {
+        await loadAuthenticatedWorkspace(authUser);
+      }
+    } catch (err: any) {
+      notify(err.message || 'Failed to archive audit logs.', 'error');
+    } finally {
+      setArchivingLogs(false);
+    }
+  };
+
   const handleAcknowledgeNotice = async (noticeId: number) => {
     try {
       await apiRequest(`/api/publisher/${noticeId}/ack`, { method: 'POST', body: {} });
@@ -1559,14 +1567,48 @@ export default function App() {
   const handleSaveMyProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await apiRequest<{ user: AuthUser; message: string }>('/api/auth/profile', {
-        method: 'PATCH',
-        body: { full_name: profileForm.full_name, phone: profileForm.phone },
-      });
-      setAuthUser(res.user);
-      notify(res.message || 'Profile updated.', 'success');
+      if (userRoleCode === 'patient') {
+        const res = await apiRequest<{ message: string; profile?: any }>('/api/patients/me/profile', {
+          method: 'PUT',
+          body: patientProfileForm,
+        });
+        setAuthUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                full_name: patientProfileForm.full_name || prev.full_name,
+                phone: patientProfileForm.phone || prev.phone,
+              }
+            : prev
+        );
+        if (authUser) loadAuthenticatedWorkspace(authUser);
+        notify(res.message || 'Patient profile updated.', 'success');
+      } else {
+        const res = await apiRequest<{ user: AuthUser; message: string }>('/api/auth/profile', {
+          method: 'PATCH',
+          body: { full_name: profileForm.full_name, phone: profileForm.phone },
+        });
+        setAuthUser(res.user);
+        notify(res.message || 'Profile updated.', 'success');
+      }
     } catch (err: any) {
       notify(err.message || 'Failed updating profile.', 'error');
+    }
+  };
+
+  const handleSubmitSos = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiRequest<{ message?: string; sos?: { reference?: string } }>('/api/patients/emergency/sos', {
+        method: 'POST',
+        body: sosForm,
+      });
+      setSosOpen(false);
+      setSosForm({ emergency_type: 'Medical Emergency', contact_phone: '', location_text: '', notes: '' });
+      notify(res.message || `Emergency SOS dispatched (${res.sos?.reference || 'Active'}).`, 'success');
+      if (authUser) loadAuthenticatedWorkspace(authUser);
+    } catch (err: any) {
+      notify(err.message || 'Could not dispatch SOS request.', 'error');
     }
   };
 
@@ -1591,21 +1633,32 @@ export default function App() {
   // Role-gated navigation definition driven by authenticated permissions
   const navigationItems = useMemo(() => {
     if (!authUser) return [];
+    const unreadNotifCount = notifications.filter((n) => !n.is_read).length;
     if (userRoleCode === 'candidate') {
       return [
         { id: 'careers', label: 'Careers & Applications', icon: Briefcase },
+        { id: 'notifications', label: 'Notifications', icon: Bell, badge: unreadNotifCount },
         { id: 'profile', label: 'My Profile', icon: User },
       ];
     }
     if (userRoleCode === 'hr') {
       return [
         { id: 'hr_workspace', subTab: 'overview', label: 'HR Overview', icon: LayoutDashboard },
-        { id: 'hr_workspace', subTab: 'employees', label: 'Employees & Payroll', icon: Users },
+        { id: 'hr_workspace', subTab: 'employees', label: 'Staff Directory', icon: Users },
+        { id: 'hr_workspace', subTab: 'departments', label: 'Departments', icon: Building2 },
+        { id: 'hr_workspace', subTab: 'attendance', label: 'Attendance', icon: Clock },
+        { id: 'hr_workspace', subTab: 'leaves', label: 'Leave Management', icon: CalendarDays },
+        { id: 'hr_workspace', subTab: 'shifts', label: 'Shifts & Roster', icon: CalendarIcon },
+        { id: 'hr_workspace', subTab: 'doctor_availability', label: 'Doctor Schedules', icon: Stethoscope },
+        { id: 'hr_workspace', subTab: 'payroll', label: 'Payroll & Payslips', icon: DollarSign },
         { id: 'hr_workspace', subTab: 'vacancies', label: 'Job Vacancies', icon: Briefcase },
         { id: 'hr_workspace', subTab: 'candidates', label: 'Candidate Pipeline', icon: UserCheck },
-        { id: 'hr_workspace', subTab: 'interviews', label: 'Interviews', icon: CalendarIcon },
-        { id: 'hr_workspace', subTab: 'offers', label: 'Job Offers', icon: CheckCircle2 },
+        { id: 'hr_workspace', subTab: 'interviews', label: 'Interviews', icon: CheckCircle2 },
+        { id: 'hr_workspace', subTab: 'offers', label: 'Job Offers', icon: Award },
+        { id: 'hr_workspace', subTab: 'announcements', label: 'Announcements', icon: Megaphone },
         { id: 'hr_workspace', subTab: 'reports', label: 'HR Reports', icon: BarChart3 },
+        { id: 'hr_workspace', subTab: 'audit', label: 'HR Audit Logs', icon: Shield },
+        { id: 'notifications', label: 'Notifications', icon: Bell, badge: unreadNotifCount },
         { id: 'profile', label: 'My Profile', icon: User },
       ];
     }
@@ -1615,6 +1668,7 @@ export default function App() {
         { id: 'publisher_workspace', subTab: 'notices', label: 'Notice Management', icon: Megaphone },
         { id: 'publisher_workspace', subTab: 'campaigns', label: 'Ads & Campaigns', icon: TrendingUp },
         { id: 'publisher_workspace', subTab: 'acknowledgements', label: 'Acknowledgements', icon: Users },
+        { id: 'notifications', label: 'Notifications', icon: Bell, badge: unreadNotifCount },
         { id: 'profile', label: 'My Profile', icon: User },
       ];
     }
@@ -1625,6 +1679,8 @@ export default function App() {
         { id: 'dept_admin_workspace', subTab: 'patients_ops', label: 'Patients & Ops', icon: CalendarIcon },
         { id: 'dept_admin_workspace', subTab: 'leaves', label: 'Leave Requests', icon: Clock },
         { id: 'dept_admin_workspace', subTab: 'activity', label: 'Dept Activity', icon: Shield },
+        { id: 'equipment_inventory', label: 'Medical Equipment', icon: Wrench },
+        { id: 'notifications', label: 'Notifications', icon: Bell, badge: unreadNotifCount },
         { id: 'profile', label: 'My Profile', icon: User },
       ];
     }
@@ -1634,6 +1690,7 @@ export default function App() {
         { id: 'approver_workspace', subTab: 'urgent', label: 'Emergency & Urgent', icon: ShieldAlert },
         { id: 'approver_workspace', subTab: 'pending_campaigns', label: 'Pending Campaigns', icon: TrendingUp },
         { id: 'approver_workspace', subTab: 'history', label: 'Approval History', icon: Clock },
+        { id: 'notifications', label: 'Notifications', icon: Bell, badge: unreadNotifCount },
         { id: 'profile', label: 'My Profile', icon: User },
       ];
     }
@@ -1644,6 +1701,15 @@ export default function App() {
     ];
     if (perms.has('patients.read_all') || userRoleCode === 'patient') {
       items.push({ id: 'patients', label: userRoleCode === 'patient' ? 'My EHR Profile' : 'Patients', icon: Users });
+    }
+    if (userRoleCode === 'doctor') {
+      items.push({ id: 'doctor_workspace', label: 'Clinical Workspace', icon: Stethoscope });
+    }
+    if (['receptionist', 'admin'].includes(userRoleCode)) {
+      items.push({ id: 'reception_desk', label: 'Front Desk & Tokens', icon: Ticket });
+    }
+    if (['nurse', 'doctor', 'admin'].includes(userRoleCode)) {
+      items.push({ id: 'nursing_station', label: 'Nursing Station', icon: Activity });
     }
     if (['admin', 'doctor', 'receptionist', 'nurse', 'case_manager', 'patient'].includes(userRoleCode)) {
       items.push({ id: 'doctors', label: 'Find Doctors', icon: UserCheck });
@@ -1683,6 +1749,9 @@ export default function App() {
         icon: CreditCard,
       });
     }
+    if (['admin', 'nurse', 'housekeeping_supervisor'].includes(userRoleCode)) {
+      items.push({ id: 'equipment_inventory', label: 'Medical Equipment', icon: Wrench });
+    }
     if (['accountant', 'receptionist', 'external_coordinator'].includes(userRoleCode)) {
       items.push({ id: 'operations', label: 'Integrations & Notices', icon: Briefcase });
     }
@@ -1702,9 +1771,10 @@ export default function App() {
       items.push({ id: 'admin_settings', label: 'System Settings', icon: SlidersHorizontal });
       items.push({ id: 'settings', label: 'RBAC & Audit Logs', icon: Settings, badge: activityLogs.length });
     }
+    items.push({ id: 'notifications', label: 'Notifications', icon: Bell, badge: unreadNotifCount });
     items.push({ id: 'profile', label: 'My Profile', icon: User });
     return items;
-  }, [authUser, userRoleCode, userRoleLabel, beds, activityLogs.length, pendingSignupsCount]);
+  }, [authUser, userRoleCode, userRoleLabel, beds, activityLogs.length, pendingSignupsCount, notifications]);
 
   const allowedTabIds = useMemo(() => new Set(navigationItems.map((i) => i.id)), [navigationItems]);
   const isTeleconsultPathAuthorized = useMemo(() => {
@@ -1762,7 +1832,7 @@ export default function App() {
   useEffect(() => {
     const syncFromHash = () => {
       const h = window.location.hash.replace(/^#\/?/, '').trim();
-      if (h && ['dashboard', 'careers', 'dept_admin_workspace', 'hr_workspace', 'publisher_workspace', 'approver_workspace', 'patients', 'doctors', 'appointments', 'doctor_queue', 'beds', 'prescriptions', 'pharmacy', 'billing', 'operations', 'users_signups', 'add_admin', 'departments', 'admin_prescriptions', 'admin_payments', 'admin_qr_labels', 'finance_payroll', 'admin_notices_docs', 'admin_settings', 'settings', 'profile', 'feedback'].includes(h)) {
+      if (h && ['dashboard', 'careers', 'dept_admin_workspace', 'hr_workspace', 'publisher_workspace', 'approver_workspace', 'patients', 'doctor_workspace', 'reception_desk', 'nursing_station', 'equipment_inventory', 'notifications', 'doctors', 'appointments', 'doctor_queue', 'beds', 'prescriptions', 'pharmacy', 'billing', 'operations', 'users_signups', 'add_admin', 'departments', 'admin_prescriptions', 'admin_payments', 'admin_qr_labels', 'finance_payroll', 'admin_notices_docs', 'admin_settings', 'settings', 'profile', 'feedback'].includes(h)) {
         setTeleconsultRoute(null);
         setActiveTab(h);
       }
@@ -2219,6 +2289,21 @@ export default function App() {
                     </div>
                   ))
                 )}
+                {authUser && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTeleconsultRoute(null);
+                        setActiveTab('notifications');
+                        setNotifOpen(false);
+                      }}
+                      className="w-full py-1.5 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 rounded-xl text-xs font-semibold"
+                    >
+                      Open Full Notifications Center
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2227,47 +2312,147 @@ export default function App() {
         <div className="p-4 md:p-8 flex-1 max-w-7xl w-full mx-auto">
           <ErrorBoundary>
           {!authUser && (
-            <div className="mb-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-4">
+            <div className="mb-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xs space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">CareLine HMS — Role-Based Portals & Department Access</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Select your designated hospital portal to sign in, or create a verified Patient, Doctor, Candidate, Staff, Admin, or Department Admin account.</p>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">CareLine HMS — Four Role-Based Login Portals</h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Choose your dedicated portal to sign in securely with strict role-based dashboard isolation, or create a verified account.</p>
                 </div>
-                <button
-                  onClick={() => {
-                    setAuthPortal('patient');
-                    setAuthInitialTab('register');
-                    setAuthInitialAccountType('patient');
-                    setAuthModalOpen(true);
-                  }}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shrink-0"
-                >
-                  Create Account
-                </button>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {[
-                  { portal: 'admin' as LoginPortalType, title: 'Admin Login', desc: 'All Departments, Users, RBAC & Audit Governance' },
-                  { portal: 'department_admin' as LoginPortalType, title: 'Department Admin Login', desc: 'Department-Scoped Staff, Patients & Operations' },
-                  { portal: 'hr' as LoginPortalType, title: 'HR Login', desc: 'Workforce Management, Recruitment & Payroll' },
-                  { portal: 'publisher' as LoginPortalType, title: 'Publisher Login', desc: 'Hospital Notices, Campaigns & Approvals' },
-                  { portal: 'staff' as LoginPortalType, title: 'Hospital Staff Login', desc: 'Doctors, Nurses, Reception, Lab & Pharmacy' },
-                  { portal: 'patient' as LoginPortalType, title: 'Patient & Candidate Login', desc: 'Appointments, EHR, Reports & Careers' },
-                ].map((entry) => (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
-                    key={entry.portal}
+                    type="button"
                     onClick={() => {
-                      setAuthPortal(entry.portal);
-                      setAuthInitialTab('login');
-                      setAuthInitialAccountType(undefined);
+                      setAuthPortal('hr');
+                      setAuthInitialTab('register');
+                      setAuthInitialAccountType('hr');
                       setAuthModalOpen(true);
                     }}
-                    className="p-4 text-left bg-slate-50 dark:bg-slate-800/60 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-600 rounded-xl transition-all"
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shrink-0"
                   >
-                    <div className="font-bold text-sm text-slate-900 dark:text-slate-100">{entry.title}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{entry.desc}</div>
+                    Create HR Account
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthPortal('patient');
+                      setAuthInitialTab('register');
+                      setAuthInitialAccountType('patient');
+                      setAuthModalOpen(true);
+                    }}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shrink-0"
+                  >
+                    Create Account
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                  Primary Hospital Portals
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[
+                    {
+                      portal: 'patient' as LoginPortalType,
+                      title: 'Patient Login',
+                      badge: 'Patient & Care',
+                      desc: 'Appointments, Prescriptions, Lab Reports, Billing & Health Vitals',
+                      accent: 'border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/30 hover:border-blue-500',
+                    },
+                    {
+                      portal: 'doctor' as LoginPortalType,
+                      title: 'Doctor Login',
+                      badge: 'Clinical Physician',
+                      desc: 'Consultations, Digital Prescriptions, Lab Orders & Telemedicine Queue',
+                      accent: 'border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 hover:border-emerald-500',
+                    },
+                    {
+                      portal: 'staff' as LoginPortalType,
+                      title: 'Hospital Staff Login',
+                      badge: 'Clinical & Ops Staff',
+                      desc: 'Reception & Tokens, Nursing Vitals/MAR, Lab, Pharmacy, Billing & Housekeeping',
+                      accent: 'border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 hover:border-indigo-500',
+                    },
+                    {
+                      portal: 'admin' as LoginPortalType,
+                      title: 'Admin Login',
+                      badge: 'System Governance',
+                      desc: 'Hospital KPIs, Users & Staff Approvals, Departments, Equipment, Reports & Audit',
+                      accent: 'border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/70 hover:border-slate-500',
+                    },
+                  ].map((entry) => (
+                    <button
+                      key={entry.portal}
+                      type="button"
+                      data-testid={`landing-portal-${entry.portal}`}
+                      onClick={() => {
+                        setAuthPortal(entry.portal);
+                        setAuthInitialTab('login');
+                        setAuthInitialAccountType(undefined);
+                        setAuthModalOpen(true);
+                      }}
+                      className={`p-4 text-left border rounded-xl transition-all flex flex-col justify-between gap-2 ${entry.accent}`}
+                    >
+                      <div className="space-y-1">
+                        <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200">
+                          {entry.badge}
+                        </span>
+                        <div className="font-bold text-sm text-slate-900 dark:text-slate-100 pt-1">{entry.title}</div>
+                        <div className="text-xs text-slate-600 dark:text-slate-300">{entry.desc}</div>
+                      </div>
+                      <span className="text-xs font-semibold text-blue-700 dark:text-blue-400 inline-flex items-center gap-1 pt-1">
+                        Sign in to {entry.title} <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                  Departmental &amp; Governance Portals
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[
+                    { portal: 'department_admin' as LoginPortalType, title: 'Department Admin Login', desc: 'Department-Scoped Staff, Patients & Ops' },
+                    { portal: 'hr' as LoginPortalType, title: 'HR Login', desc: 'Workforce Management, Recruitment & Payroll' },
+                    { portal: 'publisher' as LoginPortalType, title: 'Publisher Login', desc: 'Hospital Notices, Campaigns & Approvals' },
+                    { portal: 'approver' as LoginPortalType, title: 'Approver Login', desc: 'Executive Approvals & Compliance Sign-off' },
+                  ].map((entry) => (
+                    <div
+                      key={entry.portal}
+                      className="p-3.5 text-left bg-slate-50 dark:bg-slate-800/60 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 hover:border-blue-300 dark:hover:border-blue-600 rounded-xl transition-all flex flex-col justify-between gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthPortal(entry.portal);
+                          setAuthInitialTab('login');
+                          setAuthInitialAccountType(undefined);
+                          setAuthModalOpen(true);
+                        }}
+                        className="text-left w-full"
+                      >
+                        <div className="font-bold text-xs text-slate-900 dark:text-slate-100">{entry.title}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{entry.desc}</div>
+                      </button>
+                      {entry.portal === 'hr' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthPortal('hr');
+                            setAuthInitialTab('register');
+                            setAuthInitialAccountType('hr');
+                            setAuthModalOpen(true);
+                          }}
+                          className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline self-start"
+                        >
+                          Create HR Account →
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -2344,14 +2529,63 @@ export default function App() {
                     <div><span className="text-slate-500 dark:text-slate-400 block">Staff / Patient Code</span><span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{authUser.employee_code || authUser.patient_code || authUser.user_code}</span></div>
                     <div className="col-span-2"><span className="text-slate-500 dark:text-slate-400 block">Last Login</span><span className="font-mono text-slate-900 dark:text-slate-100">{authUser.last_login_at ? String(authUser.last_login_at).slice(0, 19) : 'Active Session'}</span></div>
                   </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Full Name</label>
-                    <input required value={profileForm.full_name} onChange={(e) => setProfileForm({ ...profileForm, full_name: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Phone Number</label>
-                    <input value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} placeholder="+1-555-0100" className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
-                  </div>
+                  {userRoleCode === 'patient' ? (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Full Name</label>
+                          <input required value={patientProfileForm.full_name} onChange={(e) => setPatientProfileForm({ ...patientProfileForm, full_name: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Phone Number</label>
+                          <input value={patientProfileForm.phone} onChange={(e) => setPatientProfileForm({ ...patientProfileForm, phone: e.target.value })} placeholder="+1-555-0100" className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Date of Birth</label>
+                          <input type="date" value={patientProfileForm.dob} onChange={(e) => setPatientProfileForm({ ...patientProfileForm, dob: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Gender</label>
+                          <select value={patientProfileForm.gender} onChange={(e) => setPatientProfileForm({ ...patientProfileForm, gender: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl">
+                            <option value="Female">Female</option>
+                            <option value="Male">Male</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Blood Group</label>
+                          <select value={patientProfileForm.blood_group} onChange={(e) => setPatientProfileForm({ ...patientProfileForm, blood_group: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl">
+                            {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
+                              <option key={bg} value={bg}>{bg}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Residential Address</label>
+                          <input value={patientProfileForm.address} onChange={(e) => setPatientProfileForm({ ...patientProfileForm, address: e.target.value })} placeholder="Street, City, ZIP" className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Emergency Contact Name</label>
+                          <input value={patientProfileForm.emergency_contact_name} onChange={(e) => setPatientProfileForm({ ...patientProfileForm, emergency_contact_name: e.target.value })} placeholder="Full name" className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
+                        </div>
+                        <div>
+                          <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Emergency Contact Phone</label>
+                          <input value={patientProfileForm.emergency_contact_phone} onChange={(e) => setPatientProfileForm({ ...patientProfileForm, emergency_contact_phone: e.target.value })} placeholder="+1-555-0199" className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Full Name</label>
+                        <input required value={profileForm.full_name} onChange={(e) => setProfileForm({ ...profileForm, full_name: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Phone Number</label>
+                        <input value={profileForm.phone} onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })} placeholder="+1-555-0100" className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
+                      </div>
+                    </>
+                  )}
                   <button type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold">
                     Save Profile Changes
                   </button>
@@ -2374,9 +2608,22 @@ export default function App() {
                     <label className="block font-semibold text-slate-600 dark:text-slate-300 mb-1">Confirm New Password</label>
                     <input required type="password" minLength={8} value={pwdForm.confirm_password} onChange={(e) => setPwdForm({ ...pwdForm, confirm_password: e.target.value })} className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-xl" />
                   </div>
-                  <button type="submit" className="px-4 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl font-semibold">
-                    Update Password
-                  </button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button type="submit" className="px-4 py-2 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl font-semibold">
+                      Update Password
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthPortal(getPortalForRole(authUser.role));
+                        setAuthInitialTab('forgot');
+                        setAuthModalOpen(true);
+                      }}
+                      className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+                    >
+                      Forgot Password? Reset via Code
+                    </button>
+                  </div>
                 </form>
               </div>
             </div>
@@ -2403,7 +2650,22 @@ export default function App() {
                     Personal appointments, prescriptions, diagnostic reports, and 30-day vitals recovery progress.
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setSosOpen((v) => !v)}
+                    className="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <HeartPulse className="w-4 h-4" />
+                    <span>Emergency SOS</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('appointments')}
+                    className="px-3.5 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
+                  >
+                    Book Appointment
+                  </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('patients')}
@@ -2413,6 +2675,42 @@ export default function App() {
                   </button>
                 </div>
               </div>
+
+              {sosOpen && (
+                <form onSubmit={handleSubmitSos} className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-2xl p-5 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-sm text-rose-900 dark:text-rose-200 flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 text-rose-600" /> Urgent Emergency SOS Dispatch
+                    </h3>
+                    <button type="button" onClick={() => setSosOpen(false)} className="text-rose-700 dark:text-rose-300 font-semibold">Close</button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-semibold text-rose-900 dark:text-rose-200 mb-1">Emergency Type</label>
+                      <select value={sosForm.emergency_type} onChange={(e) => setSosForm({ ...sosForm, emergency_type: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-xl">
+                        <option value="Medical Emergency">Medical Emergency</option>
+                        <option value="Cardiac / Chest Pain">Cardiac / Chest Pain</option>
+                        <option value="Respiratory Distress">Respiratory Distress</option>
+                        <option value="Trauma / Accident">Trauma / Accident</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-rose-900 dark:text-rose-200 mb-1">Callback Phone</label>
+                      <input value={sosForm.contact_phone} onChange={(e) => setSosForm({ ...sosForm, contact_phone: e.target.value })} placeholder={patientDashboard?.profile?.phone || '+1-555-0100'} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-xl" />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-rose-900 dark:text-rose-200 mb-1">Current Location</label>
+                      <input required value={sosForm.location_text} onChange={(e) => setSosForm({ ...sosForm, location_text: e.target.value })} placeholder="Address / Ward / Landmark" className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-xl" />
+                    </div>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input value={sosForm.notes} onChange={(e) => setSosForm({ ...sosForm, notes: e.target.value })} placeholder="Symptoms or responder instructions..." className="flex-1 px-3 py-2 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-xl" />
+                    <button type="submit" className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold whitespace-nowrap">
+                      Send Immediate SOS Alert
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
@@ -2556,6 +2854,56 @@ export default function App() {
                   )}
                 </div>
               </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">Previous Appointments</h3>
+                    <button type="button" onClick={() => setActiveTab('appointments')} className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+                      Manage Appointments
+                    </button>
+                  </div>
+                  {(patientDashboard?.previousAppointments || []).length > 0 ? (
+                    <div className="space-y-2">
+                      {patientDashboard.previousAppointments.slice(0, 4).map((apt: any) => (
+                        <div key={apt.id} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200/70 dark:border-slate-700 text-xs gap-2">
+                          <div>
+                            <div className="font-bold text-slate-900 dark:text-slate-100">{apt.doctor_name}</div>
+                            <div className="text-slate-500 dark:text-slate-400">{apt.department_name || 'Clinical'} · {apt.appointment_date} {apt.appointment_time}</div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold">{apt.status}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 dark:text-slate-500">No previous completed appointments yet.</p>
+                  )}
+                </div>
+
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">Medical History &amp; Alerts ({patientDashboard?.historyCount ?? 0} Records)</h3>
+                    <button type="button" onClick={() => setActiveTab('notifications')} className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+                      All Notifications
+                    </button>
+                  </div>
+                  {(patientDashboard?.recentNotifications || []).length > 0 ? (
+                    <div className="space-y-2">
+                      {patientDashboard.recentNotifications.slice(0, 4).map((n: any) => (
+                        <div key={n.id} className="p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200/70 dark:border-slate-700 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-900 dark:text-slate-100">{n.title}</span>
+                            <span className="text-[11px] text-slate-400 font-mono">{String(n.created_at || '').slice(0, 10)}</span>
+                          </div>
+                          <p className="text-slate-600 dark:text-slate-300 mt-0.5">{n.message}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 dark:text-slate-500">No recent clinical alerts or payment reminders.</p>
+                  )}
+                </div>
+              </div>
             </div>
           )}
 
@@ -2567,22 +2915,117 @@ export default function App() {
                   <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{userRoleCode === 'admin' ? 'Super Admin Dashboard' : `${userRoleLabel} Dashboard`}</h2>
                   <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Real-time hospital telemetry, capacity overview, and search query insights.</p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
                   {userRoleCode === 'admin' && (
-                    <button
-                      onClick={() => {
-                        setActiveTab('add_admin');
-                        window.history.pushState(null, '', '/admin/create-admin');
-                      }}
-                      className="px-3.5 py-1.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs"
-                    >
-                      <Shield className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Create Admin</span>
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!dashboardStats?.kpis) return;
+                          const k = dashboardStats.kpis;
+                          const rows = [
+                            ['Metric', 'Value'],
+                            ['Total Patients', k.totalPatients],
+                            ['Total Doctors', k.totalDoctors],
+                            ['Total Employees', k.totalEmployees ?? 0],
+                            ['Active Staff', k.activeStaff ?? 0],
+                            ['Total Departments', k.totalDepartments ?? 0],
+                            ['Total Appointments', k.totalAppointments ?? 0],
+                            ['Today Admissions', k.todaysAdmissions ?? 0],
+                            ['Today Discharges', k.todaysDischarges ?? 0],
+                            ['Available Beds', k.availableBeds],
+                            ['Occupied Beds', k.occupiedBeds],
+                            ['Total Revenue', k.totalRevenue ?? 0],
+                            ['Pending Payments', k.pendingPayments ?? k.outstandingPayments ?? 0],
+                          ];
+                          const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+                          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `CareLine_HMS_Summary_${new Date().toISOString().slice(0, 10)}.csv`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                          notify('Exported hospital analytics summary CSV.', 'success');
+                        }}
+                        className="px-3 py-1.5 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Export CSV Report
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!dashboardStats?.kpis) return;
+                          const k = dashboardStats.kpis;
+                          const doc = new jsPDF();
+                          doc.setFontSize(16);
+                          doc.text('CareLine HMS — Executive Hospital Analytics Report', 14, 18);
+                          doc.setFontSize(10);
+                          doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 25);
+                          autoTable(doc, {
+                            startY: 32,
+                            head: [['Hospital Metric', 'Current Value']],
+                            body: [
+                              ['Total Patients', String(k.totalPatients)],
+                              ['Total Doctors', String(k.totalDoctors)],
+                              ['Total Employees / Active Staff', `${k.totalEmployees ?? 0} / ${k.activeStaff ?? 0}`],
+                              ['Total Departments', String(k.totalDepartments ?? 0)],
+                              ['Total Appointments', String(k.totalAppointments ?? 0)],
+                              ['Today Admissions / Discharges', `${k.todaysAdmissions ?? 0} / ${k.todaysDischarges ?? 0}`],
+                              ['Beds (Available / Occupied)', `${k.availableBeds} / ${k.occupiedBeds}`],
+                              ['Total Collected Revenue', `$${Number(k.totalRevenue ?? 0).toLocaleString()}`],
+                              ['Pending Payments', `$${Number(k.pendingPayments ?? k.outstandingPayments ?? 0).toLocaleString()}`],
+                            ],
+                          });
+                          doc.save(`CareLine_HMS_Report_${new Date().toISOString().slice(0, 10)}.pdf`);
+                          notify('Exported hospital executive PDF report.', 'success');
+                        }}
+                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <FileText className="w-3.5 h-3.5" /> Export PDF Report
+                      </button>
+                      <button
+                        onClick={() => {
+                          setActiveTab('add_admin');
+                          window.history.pushState(null, '', '/admin/create-admin');
+                        }}
+                        className="px-3.5 py-1.5 bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs"
+                      >
+                        <Shield className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Create Admin</span>
+                      </button>
+                    </>
                   )}
                   {userRoleCode === 'doctor' && (
-                    <button onClick={() => setDoctorWizardOpen(true)} className="px-3 py-1.5 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded-xl text-xs font-semibold">
-                      Configure Schedule
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('doctor_workspace')}
+                        className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Stethoscope className="w-3.5 h-3.5" /> Open Clinical Workspace
+                      </button>
+                      <button onClick={() => setDoctorWizardOpen(true)} className="px-3 py-1.5 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded-xl text-xs font-semibold">
+                        Configure Schedule
+                      </button>
+                    </>
+                  )}
+                  {userRoleCode === 'receptionist' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('reception_desk')}
+                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Ticket className="w-3.5 h-3.5" /> Open Front Desk &amp; OPD Tokens
+                    </button>
+                  )}
+                  {userRoleCode === 'nurse' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('nursing_station')}
+                      className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <Activity className="w-3.5 h-3.5" /> Open Nursing Station
                     </button>
                   )}
                   <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -2592,7 +3035,7 @@ export default function App() {
               </div>
 
               {userRoleCode === 'admin' && dashboardStats?.kpis && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                   {[
                     { label: 'Total Patients', value: dashboardStats.kpis.totalPatients },
                     { label: 'Total Doctors', value: dashboardStats.kpis.totalDoctors },
@@ -2600,6 +3043,8 @@ export default function App() {
                     { label: 'Active Staff', value: dashboardStats.kpis.activeStaff ?? 0 },
                     { label: 'Total Departments', value: dashboardStats.kpis.totalDepartments ?? 0 },
                     { label: 'Total Appointments', value: dashboardStats.kpis.totalAppointments ?? 0 },
+                    { label: "Today's Admissions", value: dashboardStats.kpis.todaysAdmissions ?? 0 },
+                    { label: "Today's Discharges", value: dashboardStats.kpis.todaysDischarges ?? 0 },
                     { label: 'Beds (Avail / Occ)', value: `${dashboardStats.kpis.availableBeds}/${dashboardStats.kpis.occupiedBeds}` },
                     { label: 'Total Revenue', value: `$${Number(dashboardStats.kpis.totalRevenue ?? 0).toLocaleString()}` },
                     { label: 'Pending Payments', value: `$${Number(dashboardStats.kpis.pendingPayments ?? dashboardStats.kpis.outstandingPayments ?? 0).toLocaleString()}` },
@@ -2613,59 +3058,76 @@ export default function App() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <motion.div whileHover={{ scale: 1.03, y: -3 }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Patients</span>
-                    <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-xl"><Users className="w-5 h-5" /></div>
-                  </div>
-                  <div className="mt-4 flex items-baseline justify-between">
-                    <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-                      {dashboardStats?.kpis?.totalPatients ?? '—'}
-                    </h3>
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">SQLite Live</span>
-                  </div>
-                </motion.div>
+              {userRoleCode === 'doctor' ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                  {[
+                    { label: "Today's Appointments", value: doctorDashboard?.kpis?.todaysAppointments ?? 0 },
+                    { label: 'Total Patients', value: doctorDashboard?.kpis?.totalPatients ?? doctorPatients.length },
+                    { label: 'Pending Consultations', value: doctorDashboard?.kpis?.pendingConsultations ?? 0 },
+                    { label: 'Completed Consultations', value: doctorDashboard?.kpis?.completedConsultations ?? 0 },
+                    { label: 'Upcoming Appointments', value: doctorDashboard?.kpis?.upcomingAppointments ?? 0 },
+                  ].map((kpi) => (
+                    <div key={kpi.label} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">{kpi.label}</div>
+                      <div className="text-2xl font-bold font-mono text-slate-900 dark:text-slate-100 mt-1">{kpi.value}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <motion.div whileHover={{ scale: 1.03, y: -3 }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Total Patients</span>
+                      <div className="p-2.5 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-xl"><Users className="w-5 h-5" /></div>
+                    </div>
+                    <div className="mt-4 flex items-baseline justify-between">
+                      <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                        {dashboardStats?.kpis?.totalPatients ?? '—'}
+                      </h3>
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">SQLite Live</span>
+                    </div>
+                  </motion.div>
 
-                <motion.div whileHover={{ scale: 1.03, y: -3 }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Doctors</span>
-                    <div className="p-2.5 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl"><UserCheck className="w-5 h-5" /></div>
-                  </div>
-                  <div className="mt-4 flex items-baseline justify-between">
-                    <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-                      {dashboardStats?.kpis?.totalDoctors ?? '—'}
-                    </h3>
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Verified Specialists</span>
-                  </div>
-                </motion.div>
+                  <motion.div whileHover={{ scale: 1.03, y: -3 }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Active Doctors</span>
+                      <div className="p-2.5 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-xl"><UserCheck className="w-5 h-5" /></div>
+                    </div>
+                    <div className="mt-4 flex items-baseline justify-between">
+                      <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                        {dashboardStats?.kpis?.totalDoctors ?? '—'}
+                      </h3>
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Verified Specialists</span>
+                    </div>
+                  </motion.div>
 
-                <motion.div whileHover={{ scale: 1.03, y: -3 }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Beds Occupied / Avail</span>
-                    <div className="p-2.5 bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 rounded-xl"><BedDouble className="w-5 h-5" /></div>
-                  </div>
-                  <div className="mt-4 flex items-baseline justify-between">
-                    <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-                      {dashboardStats?.kpis ? `${dashboardStats.kpis.occupiedBeds}/${dashboardStats.kpis.availableBeds}` : '—'}
-                    </h3>
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Inpatient Capacity</span>
-                  </div>
-                </motion.div>
+                  <motion.div whileHover={{ scale: 1.03, y: -3 }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Beds Occupied / Avail</span>
+                      <div className="p-2.5 bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 rounded-xl"><BedDouble className="w-5 h-5" /></div>
+                    </div>
+                    <div className="mt-4 flex items-baseline justify-between">
+                      <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                        {dashboardStats?.kpis ? `${dashboardStats.kpis.occupiedBeds}/${dashboardStats.kpis.availableBeds}` : '—'}
+                      </h3>
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Inpatient Capacity</span>
+                    </div>
+                  </motion.div>
 
-                <motion.div whileHover={{ scale: 1.03, y: -3 }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Outstanding Billing</span>
-                    <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-xl"><CreditCard className="w-5 h-5" /></div>
-                  </div>
-                  <div className="mt-4 flex items-baseline justify-between">
-                    <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
-                      {dashboardStats?.kpis ? `$${dashboardStats.kpis.outstandingPayments}` : '—'}
-                    </h3>
-                    <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Ledger Verified</span>
-                  </div>
-                </motion.div>
-              </div>
+                  <motion.div whileHover={{ scale: 1.03, y: -3 }} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Outstanding Billing</span>
+                      <div className="p-2.5 bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-xl"><CreditCard className="w-5 h-5" /></div>
+                    </div>
+                    <div className="mt-4 flex items-baseline justify-between">
+                      <h3 className="text-3xl font-bold text-slate-900 dark:text-slate-100 font-mono tabular-nums">
+                        {dashboardStats?.kpis ? `$${dashboardStats.kpis.outstandingPayments}` : '—'}
+                      </h3>
+                      <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Ledger Verified</span>
+                    </div>
+                  </motion.div>
+                </div>
+              )}
 
               {userRoleCode === 'doctor' && (
                 <div className="space-y-6">
@@ -3359,6 +3821,58 @@ export default function App() {
             <PatientFeedbackPanel userRole={userRoleCode} />
           )}
 
+          {isRouteAuthorized && activeTab === 'doctor_workspace' && userRoleCode === 'doctor' && (
+            <DoctorWorkspacePanel
+              onNotify={notify}
+              refreshSignal={refreshSignal}
+              onOpenScheduleWizard={() => setDoctorWizardOpen(true)}
+              onProfileUpdated={(fullName) => {
+                if (fullName) {
+                  setAuthUser((prev) => (prev ? { ...prev, full_name: fullName } : prev));
+                }
+                if (authUser) loadAuthenticatedWorkspace(authUser);
+              }}
+            />
+          )}
+
+          {isRouteAuthorized && activeTab === 'reception_desk' && ['receptionist', 'admin'].includes(userRoleCode) && (
+            <StaffWorkspacesPanel
+              mode="reception"
+              userRole={userRoleCode}
+              onNotify={notify}
+              refreshSignal={refreshSignal}
+            />
+          )}
+
+          {isRouteAuthorized && activeTab === 'nursing_station' && ['nurse', 'doctor', 'admin'].includes(userRoleCode) && (
+            <StaffWorkspacesPanel
+              mode="nursing"
+              userRole={userRoleCode}
+              onNotify={notify}
+              refreshSignal={refreshSignal}
+            />
+          )}
+
+          {isRouteAuthorized && activeTab === 'equipment_inventory' && ['admin', 'department_admin', 'nurse', 'housekeeping_supervisor'].includes(userRoleCode) && (
+            <EquipmentInventoryPanel
+              userRole={userRoleCode}
+              onNotify={notify}
+              refreshSignal={refreshSignal}
+            />
+          )}
+
+          {isRouteAuthorized && activeTab === 'notifications' && authUser && (
+            <NotificationsCenterPanel
+              onNotify={notify}
+              onNavigateTab={(tab) => {
+                setTeleconsultRoute(null);
+                setActiveTab(tab);
+              }}
+              onNavigatePath={navigateToPath}
+              refreshSignal={refreshSignal}
+            />
+          )}
+
           {isRouteAuthorized && activeTab === 'users_signups' && userRoleCode === 'admin' && (
             <AdminSignupsPanel
               onNotify={notify}
@@ -3953,6 +4467,9 @@ export default function App() {
                       <h3 className="font-bold text-slate-900 dark:text-slate-100 text-lg">Chronological Compliance Audit Trail</h3>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         {isLiveRefreshActive ? `Live polling active (Refreshed at ${lastRefreshedAt})` : 'Live polling paused'}
+                        {auditArchiveStats
+                          ? ` · Retention: ${auditArchiveStats.retentionDays}d (${auditArchiveStats.archivedCount} archived, ${auditArchiveStats.eligibleCount} eligible)`
+                          : ' · Retention: 90d'}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -3993,6 +4510,16 @@ export default function App() {
                         <Clock className="w-3.5 h-3.5" />
                         <span>{isAutoScrollActive ? 'Auto-Scroll: ON' : 'Auto-Scroll: OFF'}</span>
                       </button>
+                      <button
+                        type="button"
+                        onClick={handleArchiveAuditLogs}
+                        disabled={archivingLogs}
+                        className="flex items-center space-x-1.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white px-3.5 py-2 rounded-xl text-xs font-semibold"
+                        title={`Archive and clean up audit logs older than ${auditArchiveStats?.retentionDays ?? 90} days`}
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        <span>{archivingLogs ? 'Archiving...' : 'Archive Logs'}</span>
+                      </button>
                       <button onClick={() => window.print()} className="flex items-center space-x-1.5 bg-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-semibold">
                         <Printer className="w-3.5 h-3.5" /><span>Print</span>
                       </button>
@@ -4001,6 +4528,24 @@ export default function App() {
                       </button>
                     </div>
                   </div>
+
+                  {lastArchiveResult && (
+                    <div className="px-6 py-3 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-800 flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200">
+                        <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                        <span>
+                          <strong>Manual Cleanup Complete:</strong> {lastArchiveResult.message}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLastArchiveResult(null)}
+                        className="text-amber-700 dark:text-amber-300 hover:underline font-semibold shrink-0"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  )}
 
                   {/* Summary Counts Above Activity Logs Table */}
                   <div className="p-4 bg-slate-50/80 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-4 px-6">
@@ -4182,8 +4727,10 @@ export default function App() {
         onClose={() => setAuthModalOpen(false)}
         onSetupComplete={() => setNeedsSetup(false)}
         onAuthenticated={(user, message) => {
+          markSessionActive(true);
           setAuthUser(user);
           setAuthPortal(getPortalForRole(user.role));
+          setAuthInitialAccountType(undefined);
           setAuthModalOpen(false);
           const nextTab = getHomeTabForRole(user.role);
           setActiveTab(nextTab);

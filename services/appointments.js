@@ -1,6 +1,23 @@
 import { AppError } from '../middleware/errors.js';
 import { validateAndRecordTransition } from './workflow.js';
 
+function assertDoctorNotOnApprovedLeave(db, doctorUserId, targetDate) {
+  if (!doctorUserId || !targetDate) return;
+  const leave = db.get(
+    `SELECT lr.id, lr.start_date, lr.end_date, lr.leave_type
+     FROM leave_requests lr
+     JOIN employee_profiles ep ON ep.id = lr.employee_id
+     WHERE ep.user_id = ?
+       AND lr.status = 'Approved'
+       AND date(?) BETWEEN date(lr.start_date) AND date(lr.end_date)
+     LIMIT 1`,
+    [doctorUserId, String(targetDate).slice(0, 10)]
+  );
+  if (leave) {
+    throw new AppError(409, `Selected doctor is on approved ${leave.leave_type} leave on ${String(targetDate).slice(0, 10)}.`);
+  }
+}
+
 export function bookAppointmentTx(db, broker, { patientId, doctorId, appointmentDate, appointmentTime, visitType = 'In-Person', reason = '', actor }) {
   const tx = db.transaction(() => {
     const doc = db.get(
@@ -10,6 +27,8 @@ export function bookAppointmentTx(db, broker, { patientId, doctorId, appointment
       [doctorId]
     );
     if (!doc) throw new AppError(404, 'Selected doctor is not available.');
+
+    assertDoctorNotOnApprovedLeave(db, doc.doctor_user_id, appointmentDate);
 
     const existing = db.get(
       `SELECT id FROM appointments
@@ -98,8 +117,23 @@ export function transitionAppointmentTx(db, broker, { appointmentId, toStatus, n
       throw new AppError(403, 'You can only modify your own appointments.');
     }
 
+    if (actor.role === 'patient' && (toStatus === 'Cancelled' || toStatus === 'Rescheduled')) {
+      const settingKey = toStatus === 'Cancelled' ? 'APPOINTMENT_CANCEL_WINDOW_HOURS' : 'APPOINTMENT_RESCHEDULE_WINDOW_HOURS';
+      const settingRow = db.get('SELECT value FROM settings WHERE key = ?', [settingKey]);
+      const windowHours = Number(settingRow?.value ?? (process.env[settingKey] || 2));
+      const scheduledIso = apt.slot_start || (apt.appointment_date && apt.appointment_time ? `${apt.appointment_date}T${apt.appointment_time.slice(0, 5)}:00.000Z` : null);
+      if (scheduledIso && windowHours > 0) {
+        const scheduledMs = new Date(scheduledIso).getTime();
+        const hoursUntil = (scheduledMs - Date.now()) / (3600 * 1000);
+        if (Number.isFinite(hoursUntil) && hoursUntil > 0 && hoursUntil < windowHours) {
+          throw new AppError(400, `Patients cannot ${toStatus === 'Cancelled' ? 'cancel' : 'reschedule'} within ${windowHours} hour(s) of the scheduled appointment time. Please contact the clinic.`);
+        }
+      }
+    }
+
     if (toStatus === 'Rescheduled') {
       if (!newDate || !newTime) throw new AppError(400, 'New date and time are required to reschedule.');
+      assertDoctorNotOnApprovedLeave(db, apt.doctor_user_id, newDate);
       const conflict = db.get(
         `SELECT id FROM appointments WHERE doctor_id = ? AND appointment_date = ? AND appointment_time = ? AND id != ? AND status NOT IN ('Cancelled','Rescheduled')`,
         [apt.doctor_id, newDate, newTime, apt.id]
@@ -119,8 +153,16 @@ export function transitionAppointmentTx(db, broker, { appointmentId, toStatus, n
       }
       const checkedInAt = toStatus === 'Checked In' ? new Date().toISOString() : apt.checked_in_at;
       const checkedOutAt = toStatus === 'Checked Out' ? new Date().toISOString() : apt.checked_out_at;
-      db.run('UPDATE appointments SET status = ?, checked_in_at = ?, checked_out_at = ?, updated_at = datetime(\'now\') WHERE id = ?',
-        [toStatus, checkedInAt, checkedOutAt, apt.id]);
+      let tokenNumber = apt.token_number || null;
+      if (toStatus === 'Checked In' && !tokenNumber) {
+        const existingTokens = db.get(
+          `SELECT COUNT(*) as c FROM appointments WHERE appointment_date = ? AND COALESCE(token_number, '') != ''`,
+          [apt.appointment_date]
+        )?.c || 0;
+        tokenNumber = `TKN-${String(existingTokens + 1).padStart(3, '0')}`;
+      }
+      db.run('UPDATE appointments SET status = ?, checked_in_at = ?, checked_out_at = ?, token_number = COALESCE(?, token_number), updated_at = datetime(\'now\') WHERE id = ?',
+        [toStatus, checkedInAt, checkedOutAt, tokenNumber, apt.id]);
     }
 
     validateAndRecordTransition(db, broker, {

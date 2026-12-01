@@ -24,6 +24,30 @@ export async function fetchServerTime() {
   return apiRequest('/api/teleconsult/server-time');
 }
 
+export async function fetchTeleconsultPolicy() {
+  return apiRequest('/api/teleconsult/policy');
+}
+
+export async function createSlotHold(payload) {
+  return apiRequest('/api/teleconsult/holds', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function releaseSlotHold(holdRef) {
+  return apiRequest(`/api/teleconsult/holds/${encodeURIComponent(holdRef)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function confirmAppointmentPayment(appointmentId) {
+  return apiRequest(`/api/teleconsult/appointments/${encodeURIComponent(appointmentId)}/confirm-payment`, {
+    method: 'POST',
+    body: {},
+  });
+}
+
 export async function fetchDepartments() {
   const res = await apiRequest('/api/teleconsult/departments');
   return res.departments || [];

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Video,
   Phone,
@@ -12,10 +12,17 @@ import {
   CheckCircle2,
   Download,
   Paperclip,
+  CreditCard,
 } from 'lucide-react';
 import { useAppointments } from './hooks/useAppointments';
 import { useJoinWindow } from './hooks/useJoinWindow';
-import { fetchAvailableSlots } from './services/teleconsultApi';
+import {
+  confirmAppointmentPayment,
+  fetchAvailableSlots,
+  fetchTeleconsultPolicy,
+} from './services/teleconsultApi';
+import { apiRequest } from '../../lib/api';
+import { downloadAppointmentReceiptPdf } from '../../lib/pdfGenerators';
 
 function formatLocalSlotDisplay(isoString) {
   if (!isoString) return '--:--';
@@ -83,6 +90,7 @@ function downloadIcsCalendar(appointment) {
 
 const STATUS_LABEL = {
   pending: 'Pending',
+  pending_payment: 'Pending Payment',
   confirmed: 'Confirmed',
   in_progress: 'In Progress',
   completed: 'Completed',
@@ -108,6 +116,9 @@ function AppointmentRowActions({
   onJoin,
   onCancel,
   onConfirm,
+  onIssueToken,
+  onCheckOut,
+  onCompletePayment,
   onOpenReschedule,
   onOpenNotes,
   onPostCallNotes,
@@ -116,11 +127,24 @@ function AppointmentRowActions({
   const joinState = useJoinWindow(apt, serverNow);
   const statusLower = String(apt.status || '').toLowerCase();
   const isTeleconsult = ['audio', 'video'].includes(String(apt.consultation_type || '').toLowerCase());
-  const isActive = ['pending', 'confirmed', 'in_progress', 'booked'].includes(statusLower);
+  const isActive = ['pending', 'pending_payment', 'confirmed', 'in_progress', 'booked'].includes(statusLower);
   const isBusy = busyId === apt.id;
+  const canCheckInOut = ['admin', 'receptionist', 'nurse'].includes(userRole);
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
+      {statusLower === 'pending_payment' && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onCompletePayment(apt)}
+          className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs"
+        >
+          <CreditCard className="w-3.5 h-3.5" />
+          <span>Complete Payment</span>
+        </button>
+      )}
+
       {isTeleconsult && ['confirmed', 'in_progress'].includes(statusLower) && (
         <button
           type="button"
@@ -149,6 +173,28 @@ function AppointmentRowActions({
         </button>
       )}
 
+      {canCheckInOut && ['booked', 'confirmed', 'rescheduled', 'pending'].includes(statusLower) && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onIssueToken(apt)}
+          className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold"
+        >
+          Check-In &amp; Token
+        </button>
+      )}
+
+      {canCheckInOut && ['checked in', 'in consultation', 'in_progress'].includes(statusLower) && (
+        <button
+          type="button"
+          disabled={isBusy}
+          onClick={() => onCheckOut(apt)}
+          className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold"
+        >
+          Check-Out
+        </button>
+      )}
+
       {['pending', 'confirmed', 'booked'].includes(statusLower) && (
         <button
           type="button"
@@ -157,6 +203,18 @@ function AppointmentRowActions({
           className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold"
         >
           Reschedule
+        </button>
+      )}
+
+      {['confirmed', 'completed'].includes(statusLower) && (
+        <button
+          type="button"
+          onClick={() => downloadAppointmentReceiptPdf(apt)}
+          className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+          title="Download Appointment Receipt PDF"
+        >
+          <FileText className="w-3.5 h-3.5" />
+          <span>Receipt PDF</span>
         </button>
       )}
 
@@ -194,7 +252,7 @@ function AppointmentRowActions({
         </button>
       )}
 
-      {isActive && ['pending', 'confirmed', 'booked'].includes(statusLower) && (
+      {isActive && ['pending', 'pending_payment', 'confirmed', 'booked'].includes(statusLower) && (
         <button
           type="button"
           disabled={isBusy}
@@ -234,12 +292,19 @@ export function MyAppointments({
   const [rescheduleSlots, setRescheduleSlots] = useState([]);
   const [rescheduleSelected, setRescheduleSelected] = useState(null);
   const [rescheduleErr, setRescheduleErr] = useState('');
+  const [policy, setPolicy] = useState({ cancelWindowHours: 2, rescheduleWindowHours: 2 });
+
+  useEffect(() => {
+    fetchTeleconsultPolicy()
+      .then((p) => { if (p) setPolicy(p); })
+      .catch(() => {});
+  }, []);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return appointments.filter((apt) => {
       const statusLower = String(apt.status || '').toLowerCase();
-      const isUpcoming = ['pending', 'confirmed', 'in_progress', 'booked', 'rescheduled', 'checked in'].includes(statusLower);
+      const isUpcoming = ['pending', 'pending_payment', 'confirmed', 'in_progress', 'booked', 'rescheduled', 'checked in'].includes(statusLower);
       if (tab === 'upcoming' && !isUpcoming) return false;
       if (tab === 'past' && isUpcoming) return false;
       if (!q) return true;
@@ -317,32 +382,76 @@ export function MyAppointments({
     }
   };
 
+  const handleCompletePayment = async (apt) => {
+    setBusyId(apt.id);
+    try {
+      await confirmAppointmentPayment(apt.id);
+      if (onNotify) onNotify('Payment confirmed and appointment scheduled.', 'success');
+      await reload();
+    } catch (err) {
+      if (onNotify) onNotify(err?.message || 'Unable to confirm slot payment.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleIssueToken = async (apt) => {
+    setBusyId(apt.id);
+    try {
+      const res = await apiRequest(`/api/appointments/${apt.id}/token`, { method: 'POST', body: {} });
+      if (onNotify) onNotify(`Checked in · OPD Token ${res.appointment?.token_number || ''}`, 'success');
+      await reload();
+    } catch (err) {
+      if (onNotify) onNotify(err?.message || 'Unable to check in patient.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCheckOut = async (apt) => {
+    setBusyId(apt.id);
+    try {
+      await apiRequest(`/api/appointments/${apt.id}/status`, { method: 'PATCH', body: { status: 'Checked Out' } });
+      if (onNotify) onNotify('Patient checked out.', 'success');
+      await reload();
+    } catch (err) {
+      if (onNotify) onNotify(err?.message || 'Unable to check out patient.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
-          <button
-            type="button"
-            onClick={() => setTab('upcoming')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              tab === 'upcoming'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            Upcoming
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('past')}
-            className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-              tab === 'past'
-                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-            }`}
-          >
-            Past
-          </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="inline-flex bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => setTab('upcoming')}
+              className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                tab === 'upcoming'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Upcoming
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('past')}
+              className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                tab === 'past'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Past
+            </button>
+          </div>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            Policy: cancel ≥ {policy.cancelWindowHours}h / reschedule ≥ {policy.rescheduleWindowHours}h before start
+          </span>
         </div>
 
         <button
@@ -416,6 +525,11 @@ export function MyAppointments({
                     <span className="font-mono font-bold text-blue-600 dark:text-blue-400">
                       {apt.appointment_ref}
                     </span>
+                    {apt.token_number && (
+                      <span className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono font-bold text-[11px]">
+                        {apt.token_number}
+                      </span>
+                    )}
                     <span>·</span>
                     <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-200">
                       <TypeIcon className="w-3.5 h-3.5" />
@@ -483,6 +597,9 @@ export function MyAppointments({
                   onJoin={(a) => onNavigate && onNavigate(`/appointments/${a.id}/precall`)}
                   onCancel={handleCancel}
                   onConfirm={handleConfirm}
+                  onIssueToken={handleIssueToken}
+                  onCheckOut={handleCheckOut}
+                  onCompletePayment={handleCompletePayment}
                   onOpenReschedule={handleOpenReschedule}
                   onOpenNotes={(a) => setNotesModalApt(a)}
                   onPostCallNotes={(a) => onNavigate && onNavigate(`/appointments/${a.id}/notes`)}

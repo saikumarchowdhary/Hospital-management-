@@ -228,9 +228,9 @@ test('Teleconsultation server-time window gating, doctor join notification, note
     assert.equal(patNotes.status, 200);
     assert.equal(patNotes.data.note.diagnosis, 'Controlled essential hypertension');
 
-    // 3) No-show sweep marks confirmed appointments 20 minutes past slot_start with no started_at
-    const staleStart = new Date(Date.now() - 20 * 60 * 1000).toISOString();
-    const staleEnd = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    // 3) No-show sweep marks confirmed appointments 15+ minutes past slot_start with no started_at
+    const staleStart = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+    const staleEnd = new Date(Date.now() + 35 * 60 * 1000).toISOString();
     const staleRes = await patient.post('/api/teleconsult/appointments', {
       doctor_id: docProfile.id,
       consultation_type: 'video',
@@ -243,7 +243,7 @@ test('Teleconsultation server-time window gating, doctor join notification, note
     const staleId = staleRes.data.appointment.id;
     await doctorClient.patch(`/api/teleconsult/appointments/${staleId}`, { status: 'confirmed' });
 
-    const sweep = markTeleconsultNoShows(ctx.db, null, Date.now());
+    const sweep = markTeleconsultNoShows(ctx.db, null, Date.now() + 25 * 60 * 1000);
     assert.ok(sweep.appointmentIds.includes(staleId), 'Expected stale appointment to be marked no_show');
 
     const staleCheck = await patient.get(`/api/teleconsult/appointments/${staleId}`);

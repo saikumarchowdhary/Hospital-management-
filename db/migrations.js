@@ -138,6 +138,8 @@ export function runMigrations(db) {
     CREATE INDEX IF NOT EXISTS idx_invoices_patient ON invoices(patient_id, status);
     CREATE INDEX IF NOT EXISTS idx_notifications_target ON notifications(user_id, role_code, created_at);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_archived_audit_logs_created ON archived_audit_logs(created_at);
+    CREATE INDEX IF NOT EXISTS idx_archived_audit_logs_archived_at ON archived_audit_logs(archived_at);
     CREATE INDEX IF NOT EXISTS idx_system_events_id ON system_events(id);
   `);
 
@@ -171,9 +173,81 @@ export function runMigrations(db) {
   ensureCol('employee_profiles', 'qualification', 'TEXT');
   ensureCol('employee_profiles', 'shift', "TEXT DEFAULT 'Day'");
   ensureCol('employee_profiles', 'photo_url', 'TEXT');
+  ensureCol('employee_profiles', 'license_number', 'TEXT');
+  ensureCol('employee_profiles', 'emergency_contact', 'TEXT');
+  ensureCol('employee_attendance', 'correction_reason', 'TEXT');
+  ensureCol('employee_attendance', 'corrected_by', 'INTEGER REFERENCES users(id)');
+  ensureCol('payslips', 'basic_salary', 'REAL NOT NULL DEFAULT 0');
+  ensureCol('payslips', 'allowances', 'REAL NOT NULL DEFAULT 0');
+  ensureCol('payslips', 'tax_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureCol('payslips', 'other_deductions', 'REAL NOT NULL DEFAULT 0');
+  ensureCol('payslips', 'net_salary', 'REAL NOT NULL DEFAULT 0');
   ensureCol('rooms', 'hardware_supported', 'INTEGER NOT NULL DEFAULT 1');
   ensureCol('maintenance_requests', 'parts_used', 'TEXT');
   ensureCol('maintenance_requests', 'resolution_time', 'TEXT');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS hr_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      employee_id_ref TEXT,
+      department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS leave_types (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      annual_allowance INTEGER NOT NULL DEFAULT 12,
+      description TEXT
+    );
+    INSERT OR IGNORE INTO leave_types (name, annual_allowance, description) VALUES
+      ('Casual', 12, 'Short-notice personal or casual leave'),
+      ('Sick', 10, 'Medical or recovery leave'),
+      ('Annual', 18, 'Planned annual vacation leave');
+
+    CREATE TABLE IF NOT EXISTS leave_balances (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+      leave_type TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      allocated_days REAL NOT NULL DEFAULT 12,
+      used_days REAL NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(employee_id, leave_type, year)
+    );
+    CREATE INDEX IF NOT EXISTS idx_leave_balances_emp ON leave_balances(employee_id, year);
+
+    CREATE TABLE IF NOT EXISTS shifts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employee_profiles(id) ON DELETE CASCADE,
+      department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+      shift_date TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      end_time TEXT NOT NULL,
+      shift_name TEXT NOT NULL DEFAULT 'Day Shift',
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'Scheduled',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_shifts_emp_date ON shifts(employee_id, shift_date);
+
+    CREATE TABLE IF NOT EXISTS payroll_structures (
+      employee_id INTEGER PRIMARY KEY REFERENCES employee_profiles(id) ON DELETE CASCADE,
+      basic_salary REAL NOT NULL DEFAULT 5000,
+      hra_allowance REAL NOT NULL DEFAULT 0,
+      medical_allowance REAL NOT NULL DEFAULT 0,
+      transport_allowance REAL NOT NULL DEFAULT 0,
+      tax_rate REAL NOT NULL DEFAULT 10,
+      other_deductions REAL NOT NULL DEFAULT 0,
+      updated_by INTEGER REFERENCES users(id),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS room_control_states (
@@ -595,6 +669,189 @@ export function runMigrations(db) {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users(lower(email));
     CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone_normalized ON users(phone_normalized) WHERE phone_normalized IS NOT NULL AND phone_normalized != '';
   `);
+
+  // --- Phase 1 Core Clinical & Revenue MVP migrations ---
+  ensureCol('users', 'token_version', 'INTEGER NOT NULL DEFAULT 1');
+  ensureCol('otp_verifications', 'attempts', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCol('otp_verifications', 'locked_until', 'TEXT');
+  ensureCol('appointments', 'hold_ref', 'TEXT');
+  ensureCol('appointments', 'payment_status', "TEXT DEFAULT 'Unpaid'");
+  ensureCol('refill_requests', 'allergy_warning', 'TEXT');
+  ensureCol('refill_requests', 'allergy_acknowledged', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCol('refill_requests', 'pharmacist_notes', 'TEXT');
+  ensureCol('payments', 'promo_code', 'TEXT');
+  ensureCol('payments', 'discount_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureCol('payments', 'late_payment_refund_needed', 'INTEGER NOT NULL DEFAULT 0');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS slot_holds (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      hold_ref TEXT NOT NULL UNIQUE,
+      doctor_id INTEGER NOT NULL REFERENCES doctor_profiles(id) ON DELETE CASCADE,
+      patient_id INTEGER NOT NULL REFERENCES patient_profiles(id) ON DELETE CASCADE,
+      slot_start TEXT NOT NULL,
+      slot_end TEXT NOT NULL,
+      consultation_type TEXT NOT NULL DEFAULT 'video',
+      health_issue TEXT NOT NULL DEFAULT '',
+      appointment_id INTEGER REFERENCES appointments(id) ON DELETE SET NULL,
+      bill_id INTEGER REFERENCES payments(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'Active',
+      expires_at TEXT NOT NULL,
+      released_at TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_slot_holds_doc_slot ON slot_holds(doctor_id, slot_start, status);
+    CREATE INDEX IF NOT EXISTS idx_slot_holds_expires ON slot_holds(status, expires_at);
+
+    CREATE TABLE IF NOT EXISTS chronic_conditions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      patient_id INTEGER NOT NULL REFERENCES patient_profiles(id) ON DELETE CASCADE,
+      condition_name TEXT NOT NULL,
+      diagnosed_date TEXT,
+      status TEXT NOT NULL DEFAULT 'Active',
+      severity TEXT NOT NULL DEFAULT 'Moderate',
+      notes TEXT,
+      recorded_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_chronic_conditions_patient ON chronic_conditions(patient_id);
+
+    CREATE TABLE IF NOT EXISTS family_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      patient_id INTEGER NOT NULL REFERENCES patient_profiles(id) ON DELETE CASCADE,
+      relation TEXT NOT NULL,
+      condition_name TEXT NOT NULL,
+      age_at_diagnosis INTEGER,
+      notes TEXT,
+      recorded_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_family_history_patient ON family_history(patient_id);
+
+    CREATE TABLE IF NOT EXISTS promo_codes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      description TEXT,
+      discount_type TEXT NOT NULL DEFAULT 'percent',
+      discount_value REAL NOT NULL,
+      max_discount REAL,
+      min_bill_amount REAL NOT NULL DEFAULT 0,
+      max_uses INTEGER,
+      used_count INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      expires_at TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS financial_adjustments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      adjustment_ref TEXT NOT NULL UNIQUE,
+      invoice_id INTEGER REFERENCES invoices(id) ON DELETE CASCADE,
+      payment_id INTEGER REFERENCES payments(id) ON DELETE SET NULL,
+      adjustment_type TEXT NOT NULL DEFAULT 'Write-off',
+      amount REAL NOT NULL,
+      reason TEXT NOT NULL,
+      approved_by INTEGER REFERENCES users(id),
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS cashier_reconciliations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      shift_ref TEXT NOT NULL UNIQUE,
+      shift_date TEXT NOT NULL,
+      cashier_user_id INTEGER NOT NULL REFERENCES users(id),
+      opening_cash REAL NOT NULL DEFAULT 0,
+      expected_cash REAL NOT NULL DEFAULT 0,
+      expected_digital REAL NOT NULL DEFAULT 0,
+      actual_cash REAL NOT NULL DEFAULT 0,
+      variance REAL NOT NULL DEFAULT 0,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'Closed',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS bill_reconciliations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reconciliation_ref TEXT NOT NULL UNIQUE,
+      bills_checked INTEGER NOT NULL DEFAULT 0,
+      mismatches_found INTEGER NOT NULL DEFAULT 0,
+      gateway_total REAL NOT NULL DEFAULT 0,
+      ledger_total REAL NOT NULL DEFAULT 0,
+      notes TEXT,
+      run_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+  `);
+
+  ensureCol('slot_holds', 'released_at', 'TEXT');
+  ensureCol('promo_codes', 'max_uses', 'INTEGER');
+  ensureCol('promo_codes', 'used_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCol('financial_adjustments', 'approved_by', 'INTEGER');
+  ensureCol('financial_adjustments', 'created_by', 'INTEGER');
+  ensureCol('cashier_reconciliations', 'actual_cash', 'REAL NOT NULL DEFAULT 0');
+  ensureCol('bill_reconciliations', 'reconciliation_ref', 'TEXT');
+  ensureCol('bill_reconciliations', 'bills_checked', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCol('bill_reconciliations', 'mismatches_found', 'INTEGER NOT NULL DEFAULT 0');
+  ensureCol('bill_reconciliations', 'gateway_total', 'REAL NOT NULL DEFAULT 0');
+  ensureCol('bill_reconciliations', 'ledger_total', 'REAL NOT NULL DEFAULT 0');
+  ensureCol('bill_reconciliations', 'notes', 'TEXT');
+  ensureCol('appointments', 'token_number', 'TEXT');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS medical_equipment (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      asset_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'Diagnostic',
+      department_id INTEGER REFERENCES departments(id) ON DELETE SET NULL,
+      location TEXT NOT NULL DEFAULT 'Main Building',
+      status TEXT NOT NULL DEFAULT 'Operational',
+      last_service_date TEXT,
+      next_service_date TEXT,
+      notes TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_medical_equipment_status ON medical_equipment(status);
+  `);
+
+  const eqCount = db.get('SELECT COUNT(*) as c FROM medical_equipment')?.c || 0;
+  if (eqCount === 0) {
+    const firstDept = db.get('SELECT id FROM departments ORDER BY id LIMIT 1');
+    const firstDeptId = firstDept ? firstDept.id : null;
+    const eqSeeds = [
+      ['EQ-MRI-001', 'Siemens Magnetom 3T MRI', 'Imaging', firstDeptId, 'Radiology Wing B1', 'Operational', '2026-09-15', '2027-03-15', 'Helium coolant & coil calibration verified'],
+      ['EQ-VENT-012', 'Drager Evita V600 ICU Ventilator', 'Life Support', firstDeptId, 'ICU Ward Bay 2', 'Operational', '2026-10-01', '2027-01-01', 'Primary critical-care ventilator'],
+      ['EQ-ECG-004', 'GE MAC 2000 12-Lead ECG', 'Cardiology', firstDeptId, 'Cardiology OPD Room 3', 'Operational', '2026-10-12', '2027-04-12', 'Lead cables replaced'],
+      ['EQ-DEFIB-007', 'Philips HeartStart MRx Defibrillator', 'Emergency', firstDeptId, 'Emergency Triage Bay 1', 'Operational', '2026-11-01', '2027-02-01', 'Battery capacity 98%'],
+      ['EQ-LAB-019', 'Sysmex XN-1000 Hematology Analyzer', 'Laboratory', firstDeptId, 'Central Lab Bench 1', 'Operational', '2026-10-20', '2027-01-20', 'Daily QC passed'],
+      ['EQ-INF-031', 'Baxter Sigma Spectrum Infusion Pump', 'Ward Care', firstDeptId, 'General Ward Room 204', 'Maintenance', '2026-08-10', '2026-12-10', 'Flow sensor recalibration scheduled']
+    ];
+    for (const row of eqSeeds) {
+      db.run(
+        `INSERT OR IGNORE INTO medical_equipment (asset_code, name, category, department_id, location, status, last_service_date, next_service_date, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        row
+      );
+    }
+  }
+
+  const defaultSettings = [
+    ['APPOINTMENT_CANCEL_WINDOW_HOURS', '2', 'Minimum hours before appointment when patient can cancel'],
+    ['APPOINTMENT_RESCHEDULE_WINDOW_HOURS', '2', 'Minimum hours before appointment when patient can reschedule'],
+    ['SLOT_HOLD_MINUTES', '10', 'Duration in minutes a slot is held pending payment']
+  ];
+  for (const [key, val, desc] of defaultSettings) {
+    db.run(
+      `INSERT OR IGNORE INTO settings (key, value, description) VALUES (?, ?, ?)`,
+      [key, val, desc]
+    );
+  }
 }
 
 function seedRoleAccessPasscodes(db) {

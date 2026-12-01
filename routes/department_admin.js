@@ -7,6 +7,7 @@ import { isStrongPassword } from '../middleware/validation.js';
 import { transitionAppointmentTx } from '../services/appointments.js';
 import { logAudit } from '../services/audit.js';
 import { createNotification } from '../services/notifications.js';
+import { normalizePhone } from '../services/phone.js';
 
 function resolveScopedDepartmentId(req) {
   if (req.user.role === 'department_admin') {
@@ -223,11 +224,12 @@ export function createDepartmentAdminRouter(db, broker, authenticate) {
     const uCode = `${role.code.slice(0, 3).toUpperCase()}-${String(Date.now()).slice(-4)}${crypto.randomInt(10, 99)}`;
     const finalEmpCode = safeEmpCode || `EMP-${uCode}`;
 
+    const normPhone = normalizePhone(phone);
     const empId = db.transaction(() => {
       const uInfo = db.run(
-        `INSERT INTO users (user_code, email, password_hash, full_name, phone, role_id, branch_id, department_id, is_active, account_status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')`,
-        [uCode, safeEmail, hash, String(full_name).trim(), String(phone).trim(), role.id, deptRow.branch_id || 1, deptId]
+        `INSERT INTO users (user_code, email, password_hash, full_name, phone, phone_normalized, role_id, branch_id, department_id, is_active, account_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')`,
+        [uCode, safeEmail, hash, String(full_name).trim(), String(phone).trim(), normPhone || null, role.id, deptRow.branch_id || 1, deptId]
       );
       const eInfo = db.run(
         `INSERT INTO employee_profiles (user_id, employee_code, department_id, branch_id, designation, employment_type, qualification, shift, joining_date, base_salary)
@@ -284,15 +286,18 @@ export function createDepartmentAdminRouter(db, broker, authenticate) {
         [designation || null, employment_type || null, qualification ?? null, shift || null, employment_status || null, eid]
       );
       const activeFlag = employment_status ? (employment_status === 'Active' ? 1 : 0) : null;
+      const nextPhoneRaw = phone !== undefined && phone !== null ? String(phone).trim() : null;
+      const nextPhoneNorm = nextPhoneRaw !== null ? normalizePhone(nextPhoneRaw) : null;
       db.run(
         `UPDATE users SET
            full_name = COALESCE(?, full_name),
            phone = COALESCE(?, phone),
+           phone_normalized = CASE WHEN ? IS NOT NULL THEN ? ELSE phone_normalized END,
            is_active = COALESCE(?, is_active),
            account_status = COALESCE(?, account_status),
            updated_at = datetime('now')
          WHERE id = ?`,
-        [full_name || null, phone ?? null, activeFlag, employment_status ? (employment_status === 'Active' ? 'Active' : 'Suspended') : null, emp.user_id]
+        [full_name || null, nextPhoneRaw, nextPhoneRaw, nextPhoneNorm || null, activeFlag, employment_status ? (employment_status === 'Active' ? 'Active' : 'Suspended') : null, emp.user_id]
       );
       logAudit(db, {
         actorUserId: req.user.id,

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FileText, Download, Plus, Trash2, Search, QrCode, Calendar, Stethoscope, Pill } from 'lucide-react';
-import { apiRequest } from '../lib/api';
+import { FileText, Download, Plus, Trash2, Search, QrCode, Calendar, Stethoscope, Pill, RefreshCw, AlertTriangle, CheckCircle2, X } from 'lucide-react';
+import { ApiError, apiRequest } from '../lib/api';
 import { downloadPrescriptionPdf, PrescriptionMedicineRow } from '../lib/pdfGenerators';
 
 interface Props {
@@ -27,6 +27,13 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [refills, setRefills] = useState<any[]>([]);
+  const [refillTargetRx, setRefillTargetRx] = useState<any | null>(null);
+  const [refillNotes, setRefillNotes] = useState('');
+  const [allergyWarning, setAllergyWarning] = useState<string | null>(null);
+  const [allergyAck, setAllergyAck] = useState(false);
+  const [submittingRefill, setSubmittingRefill] = useState(false);
+  const [reviewingRefillId, setReviewingRefillId] = useState<number | null>(null);
 
   // Filters (especially for Admin & History)
   const [searchTerm, setSearchTerm] = useState('');
@@ -44,6 +51,19 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
   const [advice, setAdvice] = useState('');
   const [followUpDate, setFollowUpDate] = useState('');
 
+  const isPatient = userRole === 'patient';
+  const canReviewRefills = ['pharmacist', 'admin'].includes(userRole);
+
+  const loadRefills = async () => {
+    if (!['patient', 'pharmacist', 'admin', 'doctor', 'nurse'].includes(userRole)) return;
+    try {
+      const res = await apiRequest<{ refills: any[] }>('/api/pharmacy/refills');
+      setRefills(res.refills || []);
+    } catch {
+      setRefills([]);
+    }
+  };
+
   const loadPrescriptions = async () => {
     setLoading(true);
     try {
@@ -56,6 +76,7 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
       const endpoint = isAdmin ? `/api/admin/prescriptions${qs}` : `/api/clinical/prescriptions${qs}`;
       const res = await apiRequest<{ prescriptions: any[] }>(endpoint);
       setPrescriptions(res.prescriptions || []);
+      await loadRefills();
     } catch (err: any) {
       onNotify(err.message || 'Could not load prescriptions.', 'error');
     } finally {
@@ -159,6 +180,56 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
       onNotify(err.message || 'Could not generate PDF.', 'error');
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const openRefillModal = (rx: any) => {
+    setRefillTargetRx(rx);
+    setRefillNotes('');
+    setAllergyWarning(null);
+    setAllergyAck(false);
+  };
+
+  const handleSubmitRefill = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refillTargetRx) return;
+    setSubmittingRefill(true);
+    try {
+      await apiRequest('/api/pharmacy/refills', {
+        method: 'POST',
+        body: {
+          prescription_id: refillTargetRx.id,
+          notes: refillNotes.trim() || 'Patient requested refill',
+          acknowledge_allergy: allergyAck,
+        },
+      });
+      onNotify(`Refill request submitted for ${refillTargetRx.prescription_ref}.`, 'success');
+      setRefillTargetRx(null);
+      await loadRefills();
+    } catch (err: any) {
+      if (err instanceof ApiError && err.details?.requiresAcknowledgment) {
+        setAllergyWarning(err.details.allergyWarning || err.message);
+      } else {
+        onNotify(err.message || 'Unable to submit refill request.', 'error');
+      }
+    } finally {
+      setSubmittingRefill(false);
+    }
+  };
+
+  const handleReviewRefill = async (refillId: number, status: 'Approved' | 'Rejected' | 'Dispensed', notes = '') => {
+    setReviewingRefillId(refillId);
+    try {
+      await apiRequest(`/api/pharmacy/refills/${refillId}`, {
+        method: 'PATCH',
+        body: { status, pharmacist_notes: notes },
+      });
+      onNotify(`Refill request #${refillId} marked ${status}.`, 'success');
+      await loadRefills();
+    } catch (err: any) {
+      onNotify(err.message || 'Could not update refill request.', 'error');
+    } finally {
+      setReviewingRefillId(null);
     }
   };
 
@@ -456,7 +527,17 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {isPatient && (
+                      <button
+                        type="button"
+                        onClick={() => openRefillModal(rx)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-xs"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Request Refill</span>
+                      </button>
+                    )}
                     <a
                       href={`/verify/prescription/${encodeURIComponent(rx.prescription_ref)}`}
                       className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold"
@@ -521,6 +602,171 @@ export const PrescriptionsPanel: React.FC<Props> = ({ userRole, onNotify, refres
           </div>
         )}
       </div>
+
+      {/* REFILL REQUESTS STATUS / PHARMACIST REVIEW QUEUE */}
+      {(isPatient || canReviewRefills) && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+          <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <RefreshCw className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">
+                {canReviewRefills ? 'Prescription Refill Requests Queue' : 'My Prescription Refill Requests'} ({refills.length})
+              </h3>
+            </div>
+          </div>
+          {refills.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-400">No refill requests recorded yet.</div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+              {refills.map((ref) => (
+                <div key={ref.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-blue-600 dark:text-blue-400">{ref.prescription_ref}</span>
+                      <span className={`px-2 py-0.5 rounded font-semibold text-[11px] ${
+                        ref.status === 'Dispensed' || ref.status === 'Approved'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : ref.status === 'Rejected'
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      }`}>
+                        {ref.status}
+                      </span>
+                      <span className="text-slate-400 font-mono">{String(ref.created_at || '').slice(0, 10)}</span>
+                    </div>
+                    <div className="text-slate-700 dark:text-slate-200">
+                      {canReviewRefills && <><strong>{ref.patient_name}</strong> ({ref.patient_code}) · </>}
+                      Notes: {ref.notes || 'Standard refill request'}
+                    </div>
+                    {ref.allergy_warning && (
+                      <div className="p-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 flex items-center gap-1.5 font-medium">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{ref.allergy_warning}</span>
+                      </div>
+                    )}
+                    {ref.pharmacist_notes && (
+                      <div className="text-slate-500 dark:text-slate-400">
+                        Pharmacist Note: <span className="font-medium text-slate-700 dark:text-slate-200">{ref.pharmacist_notes}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {canReviewRefills && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {['Submitted', 'Pending', 'Requested'].includes(ref.status) && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={reviewingRefillId === ref.id}
+                            onClick={() => handleReviewRefill(ref.id, 'Approved', 'Approved by pharmacy')}
+                            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold inline-flex items-center gap-1"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                          </button>
+                          <button
+                            type="button"
+                            disabled={reviewingRefillId === ref.id}
+                            onClick={() => handleReviewRefill(ref.id, 'Rejected', 'Requires physician re-evaluation')}
+                            className="px-3 py-1.5 bg-rose-100 dark:bg-rose-950/60 hover:bg-rose-200 text-rose-800 dark:text-rose-200 rounded-lg font-semibold"
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                      {ref.status === 'Approved' && (
+                        <button
+                          type="button"
+                          disabled={reviewingRefillId === ref.id}
+                          onClick={() => handleReviewRefill(ref.id, 'Dispensed', 'Refill dispensed to patient')}
+                          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold"
+                        >
+                          Mark Dispensed
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* PATIENT REQUEST REFILL MODAL (MEDICINES READ-ONLY) */}
+      {refillTargetRx && (
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <form onSubmit={handleSubmitRefill} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-6 space-y-4 text-xs shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Request Prescription Refill</h3>
+                <p className="font-mono text-slate-500">{refillTargetRx.prescription_ref} · Dr. {refillTargetRx.doctor_name}</p>
+              </div>
+              <button type="button" onClick={() => setRefillTargetRx(null)} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="font-semibold text-slate-700 dark:text-slate-300">Prescribed Medicines (Read-Only)</div>
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200/70 dark:border-slate-700 space-y-1">
+                {(refillTargetRx.medicines || []).map((m: any, idx: number) => (
+                  <div key={idx} className="flex justify-between text-slate-700 dark:text-slate-200">
+                    <span className="font-semibold">{m.name}</span>
+                    <span className="font-mono text-slate-500">{m.dosage} · {m.frequency} · {m.duration}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {allergyWarning && (
+              <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 space-y-2">
+                <div className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>Allergy Safety Warning Detected</span>
+                </div>
+                <p>{allergyWarning}</p>
+                <label className="flex items-start gap-2 cursor-pointer pt-1">
+                  <input
+                    type="checkbox"
+                    checked={allergyAck}
+                    onChange={(e) => setAllergyAck(e.target.checked)}
+                    className="mt-0.5 rounded border-rose-400 text-rose-600"
+                  />
+                  <span>I acknowledge this allergy conflict and request pharmacist safety review before dispensing.</span>
+                </label>
+              </div>
+            )}
+
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Delivery / Pharmacy Notes</label>
+              <textarea
+                rows={2}
+                placeholder="Preferred pickup time or notes for the pharmacist..."
+                value={refillNotes}
+                onChange={(e) => setRefillNotes(e.target.value)}
+                className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRefillTargetRx(null)}
+                className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 rounded-xl font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingRefill || (Boolean(allergyWarning) && !allergyAck)}
+                className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-semibold"
+              >
+                {submittingRefill ? 'Submitting...' : 'Submit Refill Request'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

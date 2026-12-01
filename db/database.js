@@ -46,6 +46,11 @@ class DatabaseAdapter {
 
   close() {
     if (this.db && this.db.open) {
+      try {
+        this.db.pragma('wal_checkpoint(TRUNCATE)');
+      } catch {
+        // Ignore checkpoint failures on read-only/closing connections
+      }
       this.db.close();
     }
   }
@@ -58,7 +63,7 @@ export function createDatabase(customPath) {
     adapter.get('PRAGMA integrity_check');
     return adapter;
   } catch (err) {
-    if (targetPath !== ':memory:' && (String(err).includes('malformed') || String(err).includes('corrupt') || String(err).includes('no such table') || String(err).includes('SQLITE_CORRUPT'))) {
+    if (targetPath !== ':memory:' && (String(err).includes('malformed') || String(err).includes('corrupt') || String(err).includes('SQLITE_CORRUPT'))) {
       try {
         if (fs.existsSync(targetPath)) fs.unlinkSync(targetPath);
         if (fs.existsSync(targetPath + '-wal')) fs.unlinkSync(targetPath + '-wal');

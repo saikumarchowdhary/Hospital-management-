@@ -217,13 +217,13 @@ test('QA Full-Stack Verification: Multi-Role Matrix, RBAC, Form Validation, Secu
     // ------------------------------------------------------------------------
     // 6. No-Show Auto-Sweep
     // ------------------------------------------------------------------------
-    const pastStart = new Date(Date.now() - 18 * 60 * 1000).toISOString();
-    const pastEnd = new Date(Date.now() + 12 * 60 * 1000).toISOString();
+    const upcomingStart = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+    const upcomingEnd = new Date(Date.now() + 32 * 60 * 1000).toISOString();
     const overdueRes = await clients.patient.post('/api/teleconsult/appointments', {
       doctor_id: doctor.id,
       consultation_type: 'audio',
-      slot_start: pastStart,
-      slot_end: pastEnd,
+      slot_start: upcomingStart,
+      slot_end: upcomingEnd,
       health_issue: 'Missed check-in',
       consent_given: true,
     });
@@ -231,7 +231,7 @@ test('QA Full-Stack Verification: Multi-Role Matrix, RBAC, Form Validation, Secu
     const overdueId = overdueRes.data.appointment.id;
     await clients.doctor.patch(`/api/teleconsult/appointments/${overdueId}`, { status: 'confirmed' });
 
-    const sweep = markTeleconsultNoShows(ctx.db, null, Date.now());
+    const sweep = markTeleconsultNoShows(ctx.db, null, Date.now() + 25 * 60 * 1000);
     assert.ok(sweep.appointmentIds.includes(overdueId));
 
     const checkedNoShow = await clients.patient.get(`/api/teleconsult/appointments/${overdueId}`);

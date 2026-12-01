@@ -242,21 +242,116 @@ export function createPharmacyRouter(db, broker, authenticate) {
     res.json(result);
   }));
 
+  router.get('/refills', asyncHandler(async (req, res) => {
+    if (!['patient', 'admin', 'pharmacist', 'doctor', 'nurse'].includes(req.user.role)) {
+      throw new AppError(403, 'Access denied to refill requests.');
+    }
+    const where = req.user.role === 'patient' ? 'rr.patient_id = ?' : '1=1';
+    const params = req.user.role === 'patient' ? [req.user.patient_id] : [];
+    const refills = db.all(
+      `SELECT rr.*, r.prescription_ref, r.status as prescription_status, pu.full_name as patient_name, p.patient_code,
+              du.full_name as doctor_name, ru.full_name as reviewed_by_name
+       FROM refill_requests rr
+       JOIN prescriptions r ON r.id = rr.prescription_id
+       JOIN patient_profiles p ON p.id = rr.patient_id JOIN users pu ON pu.id = p.user_id
+       JOIN doctor_profiles doc ON doc.id = r.doctor_id JOIN users du ON du.id = doc.user_id
+       LEFT JOIN users ru ON ru.id = rr.reviewed_by
+       WHERE ${where}
+       ORDER BY rr.id DESC`,
+      params
+    );
+    for (const ref of refills) {
+      ref.items = db.all('SELECT medicine_name, dosage, frequency, duration, quantity FROM prescription_items WHERE prescription_id = ?', [ref.prescription_id]);
+    }
+    res.json({ refills });
+  }));
+
   router.post('/refills', asyncHandler(async (req, res) => {
     if (req.user.role !== 'patient' || !req.user.patient_id) throw new AppError(403, 'Only patients can request prescription refills.');
     const rx = db.get('SELECT * FROM prescriptions WHERE id = ? AND patient_id = ?', [Number(req.body.prescription_id), req.user.patient_id]);
     if (!rx) throw new AppError(404, 'Prescription not found.');
+
+    const items = db.all('SELECT * FROM prescription_items WHERE prescription_id = ?', [rx.id]);
+    const patientAllergies = db.all('SELECT allergen, severity, reaction FROM allergies WHERE patient_id = ?', [req.user.patient_id]);
+    const conflicts = [];
+    for (const item of items) {
+      const medName = String(item.medicine_name || '').toLowerCase();
+      for (const a of patientAllergies) {
+        const allergen = String(a.allergen || '').trim().toLowerCase();
+        if (allergen.length >= 3 && (medName.includes(allergen) || allergen.includes(medName))) {
+          conflicts.push({ medicine: item.medicine_name, allergen: a.allergen, severity: a.severity, reaction: a.reaction });
+        }
+      }
+    }
+
+    const acknowledged = Boolean(req.body.acknowledge_allergy);
+    const allergyWarning = conflicts.length
+      ? `Allergy conflict warning: ${conflicts.map((c) => `${c.medicine} vs ${c.allergen} (${c.severity || 'Recorded'})`).join('; ')}`
+      : null;
+
+    if (conflicts.length > 0 && !acknowledged) {
+      return res.status(400).json({
+        error: `${allergyWarning}. Please review with your clinician or acknowledge to submit for pharmacist safety review.`,
+        allergyWarning,
+        conflicts,
+        requiresAcknowledgment: true
+      });
+    }
+
     const info = db.run(
-      'INSERT INTO refill_requests (prescription_id, patient_id, notes, status) VALUES (?, ?, ?, ?)',
-      [rx.id, req.user.patient_id, req.body.notes || 'Patient requested refill', 'Requested']
+      `INSERT INTO refill_requests (prescription_id, patient_id, notes, status, allergy_warning, allergy_acknowledged)
+       VALUES (?, ?, ?, 'Submitted', ?, ?)`,
+      [rx.id, req.user.patient_id, String(req.body.notes || 'Patient requested refill').trim(), allergyWarning, acknowledged ? 1 : 0]
     );
-    res.status(201).json({ refill: db.get('SELECT * FROM refill_requests WHERE id = ?', [info.lastInsertRowid]) });
+    const created = db.get('SELECT * FROM refill_requests WHERE id = ?', [info.lastInsertRowid]);
+    db.run(
+      `INSERT INTO audit_logs (actor_user_id, actor_role, action, entity_type, entity_id, details)
+       VALUES (?, ?, 'pharmacy.refill_requested', 'refill_request', ?, ?)`,
+      [req.user.id, req.user.role, created.id, JSON.stringify({ prescription_id: rx.id, allergyWarning })]
+    );
+    if (broker) {
+      broker.publish('pharmacy:refill_requested', {
+        refillId: created.id,
+        prescriptionRef: rx.prescription_ref,
+        allergyWarning,
+        title: 'Prescription Refill Requested',
+        message: `${rx.prescription_ref} refill submitted${allergyWarning ? ' (Allergy Warning!)' : ''}.`
+      }, { roles: ['pharmacist', 'admin'] });
+    }
+    res.status(201).json({ refill: created, allergyWarning });
   }));
 
   router.patch('/refills/:id', requirePermission('pharmacy.dispense'), asyncHandler(async (req, res) => {
-    db.run('UPDATE refill_requests SET status = ?, reviewed_by = ?, updated_at = datetime(\'now\') WHERE id = ?',
-      [req.body.status, req.user.id, Number(req.params.id)]);
-    res.json({ refill: db.get('SELECT * FROM refill_requests WHERE id = ?', [Number(req.params.id)]) });
+    const id = Number(req.params.id);
+    const existing = db.get('SELECT * FROM refill_requests WHERE id = ?', [id]);
+    if (!existing) throw new AppError(404, 'Refill request not found.');
+    const nextStatus = String(req.body.status || '').trim();
+    if (!['Submitted', 'Pending', 'Approved', 'Rejected', 'Requested', 'Dispensed'].includes(nextStatus)) {
+      throw new AppError(400, 'Invalid refill status.');
+    }
+    const pharmacistNotes = req.body.pharmacist_notes !== undefined ? String(req.body.pharmacist_notes).trim() : (existing.pharmacist_notes || null);
+    db.run(
+      `UPDATE refill_requests
+       SET status = ?, pharmacist_notes = ?, reviewed_by = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+      [nextStatus, pharmacistNotes, req.user.id, id]
+    );
+    const updated = db.get('SELECT * FROM refill_requests WHERE id = ?', [id]);
+    const pat = db.get('SELECT user_id FROM patient_profiles WHERE id = ?', [existing.patient_id]);
+    if (pat && broker) {
+      broker.publish('pharmacy:refill_updated', {
+        refillId: id,
+        status: nextStatus,
+        title: `Refill Request ${nextStatus}`,
+        message: `Your refill request #${id} is now ${nextStatus}${pharmacistNotes ? `: ${pharmacistNotes}` : '.'}`
+      }, { userId: pat.user_id });
+    }
+    db.run(
+      `INSERT INTO audit_logs (actor_user_id, actor_role, action, entity_type, entity_id, details)
+       VALUES (?, ?, 'pharmacy.refill_reviewed', 'refill_request', ?, ?)`,
+      [req.user.id, req.user.role, id, JSON.stringify({ before: existing.status, after: nextStatus, pharmacist_notes: pharmacistNotes })]
+    );
+    res.json({ refill: updated });
   }));
 
   return router;

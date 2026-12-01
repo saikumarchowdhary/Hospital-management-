@@ -6,7 +6,54 @@ import { validateRequest } from '../middleware/validation.js';
 import { createNotification } from '../services/notifications.js';
 
 const TELECONSULT_TYPES = ['in_person', 'audio', 'video'];
-const TELECONSULT_ACTIVE_STATUSES = ['pending', 'confirmed', 'in_progress'];
+const TELECONSULT_ACTIVE_STATUSES = ['pending', 'pending_payment', 'confirmed', 'in_progress'];
+
+function getPolicyHours(db, key, fallback = 2) {
+  const row = db.get('SELECT value FROM settings WHERE key = ?', [key]);
+  const parsed = Number(row?.value ?? (process.env[key] || fallback));
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export function expireStaleSlotHolds(db, broker = null) {
+  const nowIso = new Date().toISOString();
+  const stale = db.all(
+    `SELECT sh.*, p.user_id as patient_user_id
+     FROM slot_holds sh
+     JOIN patient_profiles p ON p.id = sh.patient_id
+     WHERE sh.status = 'Active' AND datetime(sh.expires_at) <= datetime(?)`,
+    [nowIso]
+  );
+  if (!stale.length) return { expiredCount: 0, holdRefs: [] };
+
+  const releasedRefs = [];
+  db.transaction(() => {
+    for (const hold of stale) {
+      const upd = db.run(
+        `UPDATE slot_holds SET status = 'Expired', released_at = datetime('now') WHERE id = ? AND status = 'Active'`,
+        [hold.id]
+      );
+      if (upd.changes > 0) {
+        releasedRefs.push(hold.hold_ref);
+        if (hold.appointment_id) {
+          db.run(`DELETE FROM appointments WHERE id = ? AND lower(status) = 'pending_payment'`, [hold.appointment_id]);
+        }
+      }
+    }
+  })();
+
+  for (const hold of stale) {
+    if (!releasedRefs.includes(hold.hold_ref)) continue;
+    createNotification(db, broker, {
+      userId: hold.patient_user_id,
+      title: 'Slot Hold Expired',
+      message: `Your temporary slot hold (${hold.hold_ref}) expired after non-payment and the slot was released.`,
+      category: 'warning',
+      link: '/appointments',
+      eventType: 'slot_hold:expired',
+    });
+  }
+  return { expiredCount: releasedRefs.length, holdRefs: releasedRefs };
+}
 
 function deriveRoomName(roomId, appointmentId, secret) {
   const digest = crypto
@@ -280,6 +327,14 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
     res.json({ serverNow: new Date().toISOString() });
   }));
 
+  router.get('/policy', asyncHandler(async (_req, res) => {
+    res.json({
+      cancelWindowHours: getPolicyHours(db, 'APPOINTMENT_CANCEL_WINDOW_HOURS', 2),
+      rescheduleWindowHours: getPolicyHours(db, 'APPOINTMENT_RESCHEDULE_WINDOW_HOURS', 2),
+      slotHoldMinutes: getPolicyHours(db, 'SLOT_HOLD_MINUTES', 10),
+    });
+  }));
+
   router.get('/departments', asyncHandler(async (_req, res) => {
     const departments = db.all(
       `SELECT id, code, name, branch_id
@@ -353,6 +408,7 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
   }));
 
   router.get('/slots', asyncHandler(async (req, res) => {
+    expireStaleSlotHolds(db, broker);
     const doctorId = Number(req.query.doctor_id);
     const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
     if (!doctorId) throw new AppError(400, 'doctor_id is required.');
@@ -373,9 +429,18 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
          AND lower(status) NOT IN ('cancelled', 'rescheduled')`,
       [doctorId, dateStr, dateStr]
     );
+    const activeHolds = db.all(
+      `SELECT slot_start
+       FROM slot_holds
+       WHERE doctor_id = ?
+         AND substr(slot_start, 1, 10) = ?
+         AND status = 'Active'
+         AND datetime(expires_at) > datetime(?)`,
+      [doctorId, dateStr, new Date().toISOString()]
+    );
 
     const bookedTimes = new Set(
-      existing.flatMap((row) => {
+      [...existing, ...activeHolds].flatMap((row) => {
         const items = [];
         if (row.appointment_time) items.push(row.appointment_time.slice(0, 5));
         if (row.slot_start) items.push(new Date(row.slot_start).toISOString().slice(11, 16));
@@ -401,6 +466,219 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
       });
     }
     res.json({ date: dateStr, doctorId, slotMinutes, slots, serverNow: new Date().toISOString() });
+  }));
+
+  router.post(
+    '/holds',
+    [
+      body('doctor_id').isInt().withMessage('Doctor selection is required.'),
+      body('consultation_type').isIn(TELECONSULT_TYPES).withMessage('Valid consultation type is required.'),
+      body('slot_start').notEmpty().withMessage('Slot start time is required.'),
+      body('health_issue').trim().notEmpty().isLength({ max: 500 }).withMessage('Short health issue description is required.'),
+    ],
+    validateRequest,
+    asyncHandler(async (req, res) => {
+      expireStaleSlotHolds(db, broker);
+      if (req.user.role === 'doctor') {
+        throw new AppError(403, 'Doctors are not permitted to create slot holds.');
+      }
+      const doctorId = Number(req.body.doctor_id);
+      const consultationType = String(req.body.consultation_type);
+      const slotStartIso = normalizeIsoSlot(req.body.slot_start);
+      const slotEndIso = normalizeIsoSlot(req.body.slot_end) ||
+        (slotStartIso ? new Date(new Date(slotStartIso).getTime() + 30 * 60 * 1000).toISOString() : null);
+      const healthIssue = String(req.body.health_issue || '').trim();
+      const consentGiven = Boolean(req.body.consent_given);
+      if (!slotStartIso || !slotEndIso || new Date(slotEndIso) <= new Date(slotStartIso)) {
+        throw new AppError(400, 'Invalid consultation time slot.');
+      }
+      if (new Date(slotStartIso).getTime() < Date.now() - 60000) {
+        throw new AppError(400, 'Cannot hold an appointment slot in the past.');
+      }
+      let patientId = req.body.patient_id ? Number(req.body.patient_id) : null;
+      if (req.user.role === 'patient') patientId = req.user.patient_id;
+      else if (!['admin', 'receptionist'].includes(req.user.role)) {
+        throw new AppError(403, 'Not authorized to hold appointment slots.');
+      }
+      if (!patientId) throw new AppError(400, 'Patient profile is required.');
+
+      const holdMinutes = Math.max(1, getPolicyHours(db, 'SLOT_HOLD_MINUTES', 10));
+      const expiresAtIso = new Date(Date.now() + holdMinutes * 60 * 1000).toISOString();
+      const holdRef = `HLD-${Date.now().toString().slice(-6)}${crypto.randomInt(10, 99)}`;
+
+      const created = db.transaction(() => {
+        const doc = db.get(
+          `SELECT dp.*, u.id as doctor_user_id, u.full_name as doctor_name,
+                  COALESCE(dcs.offers_audio, 1) as offers_audio,
+                  COALESCE(dcs.offers_video, 1) as offers_video,
+                  COALESCE(dcs.fee_audio, MAX(25, ROUND(dp.consultation_fee * 0.8))) as fee_audio,
+                  COALESCE(dcs.fee_video, MAX(35, ROUND(dp.consultation_fee * 1.1))) as fee_video,
+                  COALESCE(dcs.fee_in_person, dp.consultation_fee) as fee_in_person
+           FROM doctor_profiles dp
+           JOIN users u ON u.id = dp.user_id
+           LEFT JOIN doctor_consultation_settings dcs ON dcs.doctor_id = dp.id
+           WHERE dp.id = ? AND dp.is_active = 1`,
+          [doctorId]
+        );
+        if (!doc) throw new AppError(404, 'Selected doctor is unavailable.');
+        if (consultationType === 'audio' && !doc.offers_audio) throw new AppError(400, 'Selected doctor does not offer Audio consultations.');
+        if (consultationType === 'video' && !doc.offers_video) throw new AppError(400, 'Selected doctor does not offer Video consultations.');
+
+        const { dateStr, timeStr } = extractDateTimeParts(slotStartIso);
+        const existingAppt = db.get(
+          `SELECT id FROM appointments
+           WHERE doctor_id = ?
+             AND (slot_start = ? OR (appointment_date = ? AND appointment_time = ?))
+             AND lower(status) NOT IN ('cancelled', 'rescheduled')`,
+          [doctorId, slotStartIso, dateStr, timeStr]
+        );
+        if (existingAppt) throw new AppError(409, 'This slot is already taken or held by another patient.');
+
+        const activeHold = db.get(
+          `SELECT id FROM slot_holds
+           WHERE doctor_id = ? AND slot_start = ? AND status = 'Active' AND datetime(expires_at) > datetime(?)`,
+          [doctorId, slotStartIso, new Date().toISOString()]
+        );
+        if (activeHold) throw new AppError(409, 'This slot is temporarily held while another patient completes payment.');
+
+        const fee =
+          consultationType === 'audio'
+            ? Number(doc.fee_audio)
+            : consultationType === 'video'
+            ? Number(doc.fee_video)
+            : Number(doc.fee_in_person);
+
+        const ref = `TC-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}${crypto.randomInt(10, 99)}`;
+        const roomId = crypto.randomUUID();
+        const visitType = consultationType === 'audio' ? 'Audio Teleconsult' : consultationType === 'video' ? 'Video Teleconsult' : 'In-Person';
+
+        const aptInfo = db.run(
+          `INSERT INTO appointments (
+             appointment_ref, patient_id, doctor_id, branch_id, department_id,
+             appointment_date, appointment_time, visit_type, reason, fee, status, created_by,
+             consultation_type, room_id, health_issue, slot_start, slot_end, consent_given,
+             attachments_json, hold_ref, payment_status
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?, ?, ?, ?, ?, ?, ?, '[]', ?, 'Pending')`,
+          [
+            ref, patientId, doctorId, doc.branch_id, doc.department_id,
+            dateStr, timeStr, visitType, healthIssue, fee, req.user.id,
+            consultationType, roomId, healthIssue, slotStartIso, slotEndIso,
+            consentGiven || ['audio', 'video'].includes(consultationType) ? 1 : 0,
+            holdRef
+          ]
+        );
+
+        const suffix = `${String(Date.now()).slice(-6)}${crypto.randomInt(10, 99)}`;
+        const invInfo = db.run(
+          `INSERT INTO invoices (
+             invoice_number, patient_id, branch_id, description,
+             consultation_charges, lab_charges, pharmacy_charges, admission_charges,
+             discount, tax, total_amount, paid_amount, balance_due, status, created_by
+           ) VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, 0, ?, 0, ?, 'Pending', ?)`,
+          [`INV-${new Date().getFullYear()}-${suffix}`, patientId, doc.branch_id, `${visitType} with Dr. ${doc.doctor_name} (${ref})`, fee, fee, fee, req.user.id]
+        );
+        db.run(
+          `INSERT INTO invoice_items (invoice_id, category, description, quantity, unit_price, line_total)
+           VALUES (?, 'consultation', ?, 1, ?, ?)`,
+          [invInfo.lastInsertRowid, `${visitType} (${ref})`, fee, fee]
+        );
+        const payInfo = db.run(
+          `INSERT INTO payments (
+             payment_ref, receipt_number, invoice_id, patient_id, amount, method, payment_method,
+             bill_type, description, is_simulated, status, recorded_by, created_by, paid_at
+           ) VALUES (?, ?, ?, ?, ?, 'UPI QR', 'UPI QR', 'consultation', ?, 0, 'pending', ?, ?, '')`,
+          [`BILL-${suffix}`, `PEND-${suffix}`, invInfo.lastInsertRowid, patientId, fee, `${visitType} (${ref})`, req.user.id, req.user.id]
+        );
+
+        db.run(
+          `INSERT INTO slot_holds (hold_ref, doctor_id, patient_id, slot_start, slot_end, appointment_id, bill_id, status, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?)`,
+          [holdRef, doctorId, patientId, slotStartIso, slotEndIso, aptInfo.lastInsertRowid, payInfo.lastInsertRowid, expiresAtIso]
+        );
+
+        return { appointmentId: aptInfo.lastInsertRowid, billId: payInfo.lastInsertRowid, fee };
+      })();
+
+      const hold = db.get('SELECT * FROM slot_holds WHERE hold_ref = ?', [holdRef]);
+      const appointment = db.get(
+        `SELECT ${buildAppointmentSelectFields(false)}
+         FROM appointments a
+         JOIN patient_profiles p ON p.id = a.patient_id
+         JOIN users pu ON pu.id = p.user_id
+         JOIN doctor_profiles doc ON doc.id = a.doctor_id
+         JOIN users du ON du.id = doc.user_id
+         JOIN specialties s ON s.id = doc.specialty_id
+         JOIN departments d ON d.id = a.department_id
+         JOIN branches b ON b.id = a.branch_id
+         LEFT JOIN consultation_notes cn ON cn.appointment_id = a.id
+         WHERE a.id = ?`,
+        [created.appointmentId]
+      );
+      res.status(201).json({ hold, appointment, billId: created.billId });
+    })
+  );
+
+  router.delete('/holds/:ref', asyncHandler(async (req, res) => {
+    const hold = db.get('SELECT * FROM slot_holds WHERE hold_ref = ?', [req.params.ref]);
+    if (!hold) throw new AppError(404, 'Slot hold not found.');
+    if (req.user.role === 'patient' && hold.patient_id !== req.user.patient_id) {
+      throw new AppError(403, 'Not authorized to release this slot hold.');
+    }
+    db.transaction(() => {
+      db.run(`UPDATE slot_holds SET status = 'Released', released_at = datetime('now') WHERE id = ?`, [hold.id]);
+      if (hold.appointment_id) {
+        db.run(`DELETE FROM appointments WHERE id = ? AND lower(status) = 'pending_payment'`, [hold.appointment_id]);
+      }
+    })();
+    res.json({ released: true, hold_ref: hold.hold_ref });
+  }));
+
+  router.post('/appointments/:id/confirm-payment', asyncHandler(async (req, res) => {
+    const aptId = Number(req.params.id);
+    const apt = db.get('SELECT * FROM appointments WHERE id = ?', [aptId]);
+    if (!apt) throw new AppError(404, 'Appointment not found.');
+    if (req.user.role === 'patient' && apt.patient_id !== req.user.patient_id) {
+      throw new AppError(403, 'Not authorized.');
+    }
+    const hold = apt.hold_ref ? db.get('SELECT * FROM slot_holds WHERE hold_ref = ?', [apt.hold_ref]) : null;
+    if (hold && hold.status === 'Expired') {
+      const taken = db.get(
+        `SELECT id FROM appointments
+         WHERE doctor_id = ? AND id != ?
+           AND (slot_start = ? OR (appointment_date = ? AND appointment_time = ?))
+           AND lower(status) NOT IN ('cancelled', 'rescheduled', 'pending_payment')`,
+        [apt.doctor_id, apt.id, apt.slot_start, apt.appointment_date, apt.appointment_time]
+      );
+      if (taken) {
+        if (hold.bill_id) {
+          db.run(`UPDATE payments SET late_payment_refund_needed = 1, verification_notes = 'Late payment after hold expiry' WHERE id = ?`, [hold.bill_id]);
+        }
+        return res.status(409).json({
+          error: 'Slot hold expired and the slot was booked by another patient. A refund flag has been raised.',
+          refundNeeded: true
+        });
+      }
+    }
+
+    db.transaction(() => {
+      db.run(`UPDATE appointments SET status = 'confirmed', payment_status = 'Paid', updated_at = datetime('now') WHERE id = ?`, [apt.id]);
+      if (hold) {
+        db.run(`UPDATE slot_holds SET status = 'Converted', released_at = datetime('now') WHERE id = ?`, [hold.id]);
+        if (hold.bill_id) {
+          const bill = db.get('SELECT * FROM payments WHERE id = ?', [hold.bill_id]);
+          if (bill && String(bill.status).toLowerCase() !== 'paid') {
+            db.run(
+              `UPDATE payments SET status = 'paid', paid_at = datetime('now'), verified_at = datetime('now'), verification_notes = 'Slot checkout completed' WHERE id = ?`,
+              [bill.id]
+            );
+            db.run(`UPDATE invoices SET paid_amount = total_amount, balance_due = 0, status = 'Paid', updated_at = datetime('now') WHERE id = ?`, [bill.invoice_id]);
+          }
+        }
+      }
+    })();
+
+    const updated = db.get('SELECT * FROM appointments WHERE id = ?', [apt.id]);
+    res.json({ appointment: updated });
   }));
 
   router.get('/appointments', asyncHandler(async (req, res) => {
@@ -730,9 +1008,22 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
 
     const currentLower = String(apt.status || '').toLowerCase();
 
+    if (isPatient && (slot_start || status === 'cancelled')) {
+      const actionType = slot_start ? 'reschedule' : 'cancel';
+      const policyKey = slot_start ? 'APPOINTMENT_RESCHEDULE_WINDOW_HOURS' : 'APPOINTMENT_CANCEL_WINDOW_HOURS';
+      const windowHours = getPolicyHours(db, policyKey, 2);
+      const currentSlotIso = apt.slot_start || (apt.appointment_date && apt.appointment_time ? `${apt.appointment_date}T${apt.appointment_time.slice(0, 5)}:00.000Z` : null);
+      if (currentSlotIso && windowHours > 0) {
+        const hoursUntil = (new Date(currentSlotIso).getTime() - Date.now()) / (3600 * 1000);
+        if (Number.isFinite(hoursUntil) && hoursUntil > 0 && hoursUntil < windowHours) {
+          throw new AppError(400, `Patients cannot ${actionType} within ${windowHours} hour(s) of the scheduled appointment time.`);
+        }
+      }
+    }
+
     // 1) Reschedule request (supported for patient, doctor, and admin/desk)
     if (slot_start) {
-      if (!['pending', 'confirmed', 'booked'].includes(currentLower)) {
+      if (!['pending', 'confirmed', 'booked', 'pending_payment'].includes(currentLower)) {
         throw new AppError(409, `Cannot reschedule an appointment in "${apt.status}" status.`);
       }
 
@@ -826,7 +1117,7 @@ export function createTeleconsultRouter(db, broker, authenticate, hmacSecret) {
       }
     } else if (status === 'cancelled') {
       // 2) Cancellation request (patient, doctor, admin)
-      if (!['pending', 'confirmed', 'booked'].includes(currentLower)) {
+      if (!['pending', 'confirmed', 'booked', 'pending_payment'].includes(currentLower)) {
         throw new AppError(409, `Cannot cancel an appointment in "${apt.status}" status.`);
       }
 

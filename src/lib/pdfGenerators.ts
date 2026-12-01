@@ -587,4 +587,292 @@ export async function downloadQrLabelsBatchPdf(
   doc.save(`${sanitizeFilenamePart(hospitalName)}_QR_Labels_${safeFileStamp}.pdf`);
 }
 
+function drawBrandedHeader(
+  doc: jsPDF,
+  title: string,
+  subtitle: string,
+  refLine: string,
+  hospitalName = 'CareLine HMS'
+) {
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, 210, 30, 'F');
+  doc.setFillColor(30, 94, 255);
+  doc.roundedRect(14, 7, 15, 15, 2.5, 2.5, 'F');
+  doc.setFillColor(255, 255, 255);
+  doc.rect(20.2, 9.7, 2.6, 9.6, 'F');
+  doc.rect(16.7, 13.2, 9.6, 2.6, 'F');
 
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  doc.text(hospitalName, 34, 14);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(203, 213, 225);
+  doc.text(subtitle, 34, 21);
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text(title, 196, 13, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(refLine, 196, 20, { align: 'right' });
+}
+
+export async function downloadLabReportPdf(
+  report: any,
+  patientName = 'Patient',
+  hospitalName = 'CareLine HMS'
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const dateStr = String(report.released_at || report.created_at || new Date().toISOString()).slice(0, 10);
+  drawBrandedHeader(
+    doc,
+    'LABORATORY DIAGNOSTIC REPORT',
+    'Verified Clinical Pathology Record',
+    `Order: ${report.order_ref || `LAB-${report.id}`}  |  Date: ${dateStr}`,
+    hospitalName
+  );
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, 36, 182, 22, 2, 2, 'FD');
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text(`Patient: ${patientName}`, 18, 44);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(`Test Requested: ${report.test_name || 'Diagnostic Panel'}`, 18, 50.5);
+  doc.text(`Report Status: ${report.display_status || report.status || 'Released'}`, 140, 44);
+  doc.text(`Released On: ${dateStr}`, 140, 50.5);
+
+  autoTable(doc, {
+    startY: 64,
+    head: [['Parameter / Investigation', 'Observed Value', 'Unit', 'Reference Range', 'Flag']],
+    body: [[
+      report.test_name || 'Laboratory Test',
+      report.result_value || 'Pending',
+      report.unit || '—',
+      report.reference_range || '—',
+      report.abnormal_flag || 'Normal',
+    ]],
+    theme: 'grid',
+    margin: { left: 14, right: 14 },
+    headStyles: { fillColor: [30, 94, 255], textColor: [255, 255, 255], fontSize: 8.5, fontStyle: 'bold' },
+    bodyStyles: { fontSize: 9, textColor: [15, 23, 42] },
+  });
+
+  const endY = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 10 : 100;
+  if (report.notes) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.text('Pathologist / Technician Notes:', 14, endY);
+    doc.setFont('helvetica', 'normal');
+    doc.text(doc.splitTextToSize(String(report.notes), 180), 14, endY + 6);
+  }
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`${hospitalName} · Authenticated Electronic Diagnostic Report`, 105, 285, { align: 'center' });
+  doc.save(`Lab_Report_${sanitizeFilenamePart(report.order_ref || report.test_name)}_${dateStr}.pdf`);
+}
+
+export async function downloadRadiologyReportPdf(
+  report: any,
+  patientName = 'Patient',
+  hospitalName = 'CareLine HMS'
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const dateStr = String(report.released_at || report.created_at || new Date().toISOString()).slice(0, 10);
+  drawBrandedHeader(
+    doc,
+    'RADIOLOGY & IMAGING REPORT',
+    'Diagnostic Imaging Department',
+    `Order: ${report.order_ref || `RAD-${report.id}`}  |  Date: ${dateStr}`,
+    hospitalName
+  );
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, 36, 182, 22, 2, 2, 'FD');
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text(`Patient: ${patientName}`, 18, 44);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(`Study: ${report.modality || 'Imaging'} — ${report.study_name || 'Diagnostic Study'}`, 18, 50.5);
+  doc.text(`Status: ${report.display_status || report.status || 'Released'}`, 145, 44);
+  doc.text(`Date: ${dateStr}`, 145, 50.5);
+
+  let y = 68;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(30, 94, 255);
+  doc.text('RADIOLOGICAL FINDINGS', 14, y);
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  const findingsLines = doc.splitTextToSize(String(report.findings || 'No abnormalities recorded.'), 182);
+  doc.text(findingsLines, 14, y);
+  y += findingsLines.length * 5 + 8;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(30, 94, 255);
+  doc.text('CLINICAL IMPRESSION', 14, y);
+  y += 6;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  const impLines = doc.splitTextToSize(String(report.impression || 'Correlate clinically.'), 182);
+  doc.text(impLines, 14, y);
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`${hospitalName} · Authenticated Radiology Report`, 105, 285, { align: 'center' });
+  doc.save(`Radiology_Report_${sanitizeFilenamePart(report.order_ref || report.study_name)}_${dateStr}.pdf`);
+}
+
+export async function downloadDischargeSummaryPdf(
+  discharge: any,
+  patientName = 'Patient',
+  hospitalName = 'CareLine HMS'
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const dateStr = String(discharge.discharged_at || discharge.created_at || new Date().toISOString()).slice(0, 10);
+  drawBrandedHeader(
+    doc,
+    'INPATIENT DISCHARGE SUMMARY',
+    'Hospital Inpatient Clinical Summary',
+    `Admission: ${discharge.admission_ref || `ADM-${discharge.admission_id}`}  |  Discharged: ${dateStr}`,
+    hospitalName
+  );
+
+  autoTable(doc, {
+    startY: 38,
+    head: [['Discharge Field', 'Clinical Details']],
+    body: [
+      ['Patient Name', patientName],
+      ['Admission Reference', discharge.admission_ref || `ADM-${discharge.admission_id}`],
+      ['Discharged At', String(discharge.discharged_at || dateStr)],
+      ['Final Diagnosis', discharge.final_diagnosis || discharge.summary || 'Inpatient recovery completed'],
+      ['Hospital Course & Summary', discharge.summary || 'Stable at discharge'],
+      ['Discharge Instructions', discharge.instructions || discharge.follow_up_instructions || 'Continue prescribed regimen and follow up as scheduled.'],
+      ['Follow-up Plan', discharge.follow_up_date || 'As advised by attending physician'],
+    ],
+    theme: 'grid',
+    margin: { left: 14, right: 14 },
+    headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8.5, fontStyle: 'bold' },
+    columnStyles: { 0: { cellWidth: 52, fontStyle: 'bold' } },
+    bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
+  });
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`${hospitalName} · Official Inpatient Discharge Record`, 105, 285, { align: 'center' });
+  doc.save(`Discharge_Summary_${sanitizeFilenamePart(discharge.admission_ref || patientName)}_${dateStr}.pdf`);
+}
+
+export async function downloadAppointmentReceiptPdf(
+  appointment: any,
+  hospitalName = 'CareLine HMS'
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const dateStr = String(appointment.slot_start || appointment.appointment_date || new Date().toISOString()).slice(0, 10);
+  drawBrandedHeader(
+    doc,
+    'APPOINTMENT BOOKING RECEIPT',
+    'Outpatient & Teleconsultation Confirmation',
+    `Ref: ${appointment.appointment_ref || `APT-${appointment.id}`}  |  Date: ${dateStr}`,
+    hospitalName
+  );
+
+  autoTable(doc, {
+    startY: 38,
+    head: [['Booking Field', 'Details']],
+    body: [
+      ['Appointment Reference', appointment.appointment_ref || `APT-${appointment.id}`],
+      ['Patient Name', appointment.patient_name || 'Patient'],
+      ['Attending Physician', appointment.doctor_name ? `Dr. ${appointment.doctor_name}` : 'Assigned Specialist'],
+      ['Department', appointment.department_name || appointment.specialty_name || 'Clinical Care'],
+      ['Consultation Mode', String(appointment.consultation_type || appointment.visit_type || 'in_person').replace('_', ' ').toUpperCase()],
+      ['Scheduled Slot', appointment.slot_start ? new Date(appointment.slot_start).toLocaleString() : `${appointment.appointment_date} ${appointment.appointment_time || ''}`],
+      ['Booking Status', String(appointment.status || 'Confirmed').toUpperCase()],
+      ['Payment Status', String(appointment.payment_status || 'Recorded')],
+      ['Consultation Fee', `INR ${Number(appointment.fee || 0).toFixed(2)}`],
+      ['Reason / Health Issue', appointment.health_issue || appointment.reason || 'Consultation'],
+    ],
+    theme: 'grid',
+    margin: { left: 14, right: 14 },
+    headStyles: { fillColor: [30, 94, 255], textColor: [255, 255, 255], fontSize: 8.5, fontStyle: 'bold' },
+    columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' } },
+    bodyStyles: { fontSize: 9, textColor: [30, 41, 59] },
+  });
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Present this booking reference at hospital reception or join 10 minutes prior for teleconsultations.', 105, 285, { align: 'center' });
+  doc.save(`Appointment_Receipt_${sanitizeFilenamePart(appointment.appointment_ref || appointment.id)}.pdf`);
+}
+
+export async function downloadAccountStatementPdf(
+  bills: any[],
+  patientName = 'Patient',
+  config?: { hospitalName?: string; hospitalAddress?: string; hospitalPhone?: string; upiId?: string }
+) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const hospitalName = config?.hospitalName || 'CareLine HMS';
+  const dateStr = new Date().toISOString().slice(0, 10);
+  drawBrandedHeader(
+    doc,
+    'ACCOUNT STATEMENT',
+    `${config?.hospitalAddress || '100 Medical Center Pkwy'}  |  Tel: ${config?.hospitalPhone || '+1-555-0100'}`,
+    `Account: ${patientName}  |  As of: ${dateStr}`,
+    hospitalName
+  );
+
+  const list = Array.isArray(bills) ? bills : [];
+  const totalPaid = list.filter((b) => String(b.status).toLowerCase() === 'paid').reduce((s, b) => s + Number(b.amount || 0), 0);
+  const totalDue = list.filter((b) => String(b.status).toLowerCase() !== 'paid').reduce((s, b) => s + Number(b.amount || 0), 0);
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, 36, 182, 18, 2, 2, 'FD');
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.text(`Total Bills Listed: ${list.length}`, 18, 46.5);
+  doc.setTextColor(5, 150, 105);
+  doc.text(`Total Settled: INR ${totalPaid.toFixed(2)}`, 82, 46.5);
+  doc.setTextColor(180, 83, 9);
+  doc.text(`Outstanding Due: INR ${totalDue.toFixed(2)}`, 142, 46.5);
+
+  const rows = list.map((b) => [
+    String(b.created_at || '').slice(0, 10),
+    b.payment_ref || '—',
+    b.patient_name || patientName,
+    `${String(b.bill_type || 'service').toUpperCase()} — ${b.description || ''}`.slice(0, 52),
+    String(b.status || 'pending').toUpperCase(),
+    `INR ${Number(b.amount || 0).toFixed(2)}`,
+  ]);
+
+  autoTable(doc, {
+    startY: 60,
+    head: [['Date', 'Bill Ref', 'Patient', 'Description', 'Status', 'Amount']],
+    body: rows.length > 0 ? rows : [['—', '—', patientName, 'No bills recorded', '—', 'INR 0.00']],
+    theme: 'grid',
+    margin: { left: 14, right: 14 },
+    headStyles: { fillColor: [15, 23, 42], textColor: [255, 255, 255], fontSize: 8 },
+    bodyStyles: { fontSize: 8, textColor: [30, 41, 59] },
+    columnStyles: { 5: { halign: 'right', fontStyle: 'bold' } },
+  });
+
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text(`${hospitalName} · Consolidated Financial Statement · Generated ${dateStr}`, 105, 285, { align: 'center' });
+  doc.save(`Account_Statement_${sanitizeFilenamePart(patientName)}_${dateStr}.pdf`);
+}

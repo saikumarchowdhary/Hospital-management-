@@ -77,10 +77,27 @@ export function createPatientsRouter(db, broker, authenticate, upload) {
        ORDER BY pv.created_at ASC, pv.id ASC`,
       [pid]
     );
+    const previousAppointments = db.all(
+      `SELECT a.*, du.full_name as doctor_name, s.name as specialty_name, b.name as branch_name
+       FROM appointments a
+       JOIN doctor_profiles doc ON doc.id = a.doctor_id
+       JOIN users du ON du.id = doc.user_id
+       JOIN specialties s ON s.id = doc.specialty_id
+       JOIN branches b ON b.id = a.branch_id
+       WHERE a.patient_id = ? AND a.status IN ('Completed', 'Checked Out', 'Cancelled', 'No Show')
+       ORDER BY a.appointment_date DESC, a.appointment_time DESC LIMIT 8`,
+      [pid]
+    );
+    const recentNotifications = db.all(
+      `SELECT * FROM notifications WHERE user_id = ? OR role_code = 'patient' ORDER BY id DESC LIMIT 8`,
+      [req.user.id]
+    );
 
     res.json({
       profile,
       upcomingAppointment,
+      previousAppointments,
+      recentNotifications,
       lastConsultation,
       pendingPayments,
       releasedLabsCount: releasedLabs.count,
@@ -136,18 +153,47 @@ export function createPatientsRouter(db, broker, authenticate, upload) {
 
   // Update own profile
   router.put('/me/profile', asyncHandler(async (req, res) => {
-    const { full_name, phone, address, blood_group, emergency_contact_name, emergency_contact_phone } = req.body;
-    if (full_name) db.run('UPDATE users SET full_name = ?, phone = COALESCE(?, phone), updated_at = datetime(\'now\') WHERE id = ?', [full_name, phone || null, req.user.id]);
-    if (req.user.patient_id) {
+    const { full_name, phone, address, blood_group, dob, gender, emergency_contact_name, emergency_contact_phone } = req.body;
+    if (full_name || phone !== undefined) {
+      const nextPhoneRaw = phone !== undefined && phone !== null ? String(phone).trim() : null;
+      const nextPhoneNorm = nextPhoneRaw !== null ? normalizePhone(nextPhoneRaw) : null;
       db.run(
-        `UPDATE patient_profiles SET address = COALESCE(?, address), blood_group = COALESCE(?, blood_group),
-         emergency_contact_name = COALESCE(?, emergency_contact_name),
-         emergency_contact_phone = COALESCE(?, emergency_contact_phone),
-         profile_completion = 100, updated_at = datetime('now') WHERE id = ?`,
-        [address || null, blood_group || null, emergency_contact_name || null, emergency_contact_phone || null, req.user.patient_id]
+        `UPDATE users
+         SET full_name = COALESCE(?, full_name),
+             phone = COALESCE(?, phone),
+             phone_normalized = CASE WHEN ? IS NOT NULL THEN ? ELSE phone_normalized END,
+             updated_at = datetime('now')
+         WHERE id = ?`,
+        [full_name ? String(full_name).trim() : null, nextPhoneRaw, nextPhoneRaw, nextPhoneNorm || null, req.user.id]
       );
     }
-    res.json({ message: 'Profile updated.' });
+    if (req.user.patient_id) {
+      db.run(
+        `UPDATE patient_profiles SET
+           address = COALESCE(?, address),
+           blood_group = COALESCE(?, blood_group),
+           dob = COALESCE(?, dob),
+           gender = COALESCE(?, gender),
+           emergency_contact_name = COALESCE(?, emergency_contact_name),
+           emergency_contact_phone = COALESCE(?, emergency_contact_phone),
+           profile_completion = 100,
+           updated_at = datetime('now')
+         WHERE id = ?`,
+        [
+          address ? String(address).trim() : null,
+          blood_group ? String(blood_group).trim() : null,
+          dob ? String(dob).trim() : null,
+          gender ? String(gender).trim() : null,
+          emergency_contact_name !== undefined ? String(emergency_contact_name).trim() : null,
+          emergency_contact_phone !== undefined ? String(emergency_contact_phone).trim() : null,
+          req.user.patient_id
+        ]
+      );
+    }
+    const profile = req.user.patient_id
+      ? db.get(`SELECT p.*, u.full_name, u.email, u.phone FROM patient_profiles p JOIN users u ON u.id = p.user_id WHERE p.id = ?`, [req.user.patient_id])
+      : null;
+    res.json({ message: 'Profile updated.', profile });
   }));
 
   // Patient Search (Staff)
@@ -187,7 +233,7 @@ export function createPatientsRouter(db, broker, authenticate, upload) {
     requirePermission('patients.write'),
     [
       body('full_name').trim().notEmpty().withMessage('Full name is required.'),
-      body('email').isEmail().normalizeEmail().withMessage('Valid email is required.'),
+      body('email').trim().isEmail().toLowerCase().withMessage('Valid email is required.'),
       body('phone').trim().notEmpty().withMessage('Phone number is required.'),
       body('dob').notEmpty().withMessage('Date of birth is required.'),
       body('gender').notEmpty().withMessage('Gender is required.'),
@@ -213,8 +259,8 @@ export function createPatientsRouter(db, broker, authenticate, upload) {
 
       const patId = db.transaction(() => {
         const uInfo = db.run(
-          'INSERT INTO users (user_code, email, password_hash, full_name, phone, phone_normalized, role_id, branch_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          [uCode, email, tempPass, full_name, normPhone || phone, normPhone || null, patRole.id, req.user.branch_id || 1]
+          "INSERT INTO users (user_code, email, password_hash, full_name, phone, phone_normalized, role_id, branch_id, is_active, account_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')",
+          [uCode, email, tempPass, full_name.trim(), normPhone || phone, normPhone || null, patRole.id, req.user.branch_id || 1]
         );
         const pInfo = db.run(
           `INSERT INTO patient_profiles (user_id, patient_code, dob, gender, blood_group, address, national_id, profile_completion)

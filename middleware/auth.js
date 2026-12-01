@@ -79,13 +79,15 @@ export function csrfProtect(req, res, next) {
     '/api/auth/login',
     '/api/auth/register',
     '/api/auth/register-admin-hr',
+    '/api/auth/hr-signup',
     '/api/auth/refresh',
     '/api/auth/forgot-password',
     '/api/auth/reset-password',
     '/api/auth/setup-admin',
     '/api/auth/send-otp',
     '/api/auth/verify-otp',
-    '/api/integrations/webhooks/payment'
+    '/api/integrations/webhooks/payment',
+    '/api/integrations/webhooks/razorpay'
   ];
   if (publicAuthPaths.includes(req.path)) {
     return next();
@@ -113,7 +115,8 @@ export function csrfProtect(req, res, next) {
 export function hydrateAuthenticatedUser(db, userId) {
   const user = db.get(
     `SELECT u.id, u.user_code, u.email, u.full_name, u.phone, u.branch_id, u.department_id,
-            u.is_active, u.account_status, u.last_login_at, r.id as role_id, r.code as role, r.name as role_name, r.is_staff,
+            u.is_active, u.account_status, u.last_login_at, COALESCE(u.token_version, 1) as token_version,
+            r.id as role_id, r.code as role, r.name as role_name, r.is_staff,
             d.name as department_name, b.name as branch_name
      FROM users u
      JOIN roles r ON r.id = u.role_id
@@ -178,6 +181,9 @@ export function createAuthMiddleware(db, jwtSecret) {
         user && user.role !== 'doctor' && (user.account_status !== 'Active' || user.role === 'pending_staff');
       if (!user || !user.is_active || blockedStatuses.has(user.account_status) || isBlockedNonDoctor) {
         return res.status(401).json({ error: 'Account is inactive or suspended.' });
+      }
+      if (Number(decoded.tv ?? 1) !== Number(user.token_version ?? 1)) {
+        return res.status(401).json({ error: 'Session expired or invalidated after password change. Please log in again.' });
       }
       req.user = user;
       return next();

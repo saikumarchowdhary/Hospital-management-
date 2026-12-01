@@ -17,13 +17,20 @@ import {
   User,
   Stethoscope,
   Info,
+  CreditCard,
+  Lock,
 } from 'lucide-react';
 import {
+  confirmAppointmentPayment,
   createAppointment,
+  createSlotHold,
   fetchAvailableSlots,
   fetchDepartments,
   fetchDoctors,
+  fetchTeleconsultPolicy,
+  releaseSlotHold,
 } from './services/teleconsultApi';
+import { downloadAppointmentReceiptPdf } from '../../lib/pdfGenerators';
 
 const CONSULT_TYPES = [
   { id: 'in_person', label: 'In-Person', icon: Building2, desc: 'Clinic visit at hospital' },
@@ -150,13 +157,22 @@ export function BookingForm({
 
   // Confirmed booking state for Step 4
   const [confirmedAppointment, setConfirmedAppointment] = useState(null);
+  const [policy, setPolicy] = useState({ cancelWindowHours: 2, rescheduleWindowHours: 2, slotHoldMinutes: 10 });
+  const [activeHold, setActiveHold] = useState(null);
+  const [holdSecondsLeft, setHoldSecondsLeft] = useState(0);
+  const [holdingSlot, setHoldingSlot] = useState(false);
 
   // Load directories
   const loadDirectory = async () => {
     setLoadingInit(true);
     setErrorMsg('');
     try {
-      const [depts, docs] = await Promise.all([fetchDepartments(), fetchDoctors()]);
+      const [depts, docs, pol] = await Promise.all([
+        fetchDepartments(),
+        fetchDoctors(),
+        fetchTeleconsultPolicy().catch(() => null),
+      ]);
+      if (pol) setPolicy(pol);
       setDepartments(depts);
       setDoctors(docs);
       if (initialDoctorId) {
@@ -179,6 +195,20 @@ export function BookingForm({
   useEffect(() => {
     loadDirectory();
   }, [initialDoctorId]);
+
+  useEffect(() => {
+    if (!activeHold?.hold?.expires_at) {
+      setHoldSecondsLeft(0);
+      return;
+    }
+    const updateCountdown = () => {
+      const ms = new Date(activeHold.hold.expires_at).getTime() - Date.now();
+      setHoldSecondsLeft(Math.max(0, Math.floor(ms / 1000)));
+    };
+    updateCountdown();
+    const t = setInterval(updateCountdown, 1000);
+    return () => clearInterval(t);
+  }, [activeHold]);
 
   const filteredDoctors = useMemo(() => {
     if (!departmentId) return doctors;
@@ -368,6 +398,74 @@ export function BookingForm({
       if (onNotify) onNotify(msg, 'error');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleHoldAndCheckout = async () => {
+    if (!validateStep(3)) return;
+    setHoldingSlot(true);
+    setErrorMsg('');
+    try {
+      const res = await createSlotHold({
+        doctor_id: Number(doctorId),
+        patient_id: userRole !== 'patient' && patientId ? Number(patientId) : undefined,
+        department_id: selectedDoctor?.department_id,
+        slot_start: selectedSlot.slot_start,
+        slot_end: selectedSlot.slot_end,
+        consultation_type: consultationType,
+        health_issue: healthIssue.trim(),
+        consent_given: hasConsent || consentChecked,
+      });
+      setActiveHold(res);
+      if (onNotify) onNotify(`Slot reserved for ${policy.slotHoldMinutes} minutes. Complete payment to confirm.`, 'success');
+    } catch (err) {
+      const msg = err?.message || 'Unable to hold slot.';
+      setErrorMsg(msg);
+      if (onNotify) onNotify(msg, 'error');
+    } finally {
+      setHoldingSlot(false);
+    }
+  };
+
+  const handleConfirmHoldPayment = async () => {
+    if (!activeHold?.appointment?.id) return;
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const res = await confirmAppointmentPayment(activeHold.appointment.id);
+      const bookedApt = res.appointment || activeHold.appointment;
+      setConfirmedAppointment({
+        ...bookedApt,
+        doctor_name: selectedDoctor?.full_name,
+        department_name: selectedDoctor?.department_name || departments.find((d) => String(d.id) === String(departmentId))?.name,
+        fee: currentFee,
+        payment_status: 'Paid',
+      });
+      setActiveHold(null);
+      setCurrentStep(4);
+      if (onNotify) onNotify('Payment confirmed and consultation scheduled.', 'success');
+      if (onBooked) onBooked(bookedApt);
+    } catch (err) {
+      const msg = err?.message || 'Payment confirmation failed.';
+      setErrorMsg(msg);
+      if (onNotify) onNotify(msg, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReleaseHold = async () => {
+    if (!activeHold?.hold?.hold_ref) return;
+    setHoldingSlot(true);
+    try {
+      await releaseSlotHold(activeHold.hold.hold_ref);
+      setActiveHold(null);
+      loadSlots(doctorId, dateStr);
+      if (onNotify) onNotify('Slot hold released.', 'success');
+    } catch (err) {
+      if (onNotify) onNotify(err?.message || 'Failed releasing hold.', 'error');
+    } finally {
+      setHoldingSlot(false);
     }
   };
 
@@ -866,7 +964,46 @@ export function BookingForm({
                 <strong>Attachments:</strong> {attachments.length} file(s)
               </div>
             </div>
+            <div className="pt-1.5 border-t border-slate-200/70 dark:border-slate-700 text-[11px] text-slate-500 dark:text-slate-400">
+              Cancellation &amp; reschedule window: at least <strong>{policy.cancelWindowHours}h</strong> before slot start. Slot checkout hold: <strong>{policy.slotHoldMinutes} min</strong>.
+            </div>
           </div>
+
+          {activeHold && (
+            <div className="p-4 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-900 dark:text-amber-200">
+                  <Lock className="w-4 h-4" />
+                  <span>Slot Held ({activeHold.hold?.hold_ref}) — Pending Payment</span>
+                </div>
+                <span className="font-mono text-xs font-bold px-2.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/70 text-amber-900 dark:text-amber-200 tabular-nums">
+                  {String(Math.floor(holdSecondsLeft / 60)).padStart(2, '0')}:{String(holdSecondsLeft % 60).padStart(2, '0')} remaining
+                </span>
+              </div>
+              <p className="text-xs text-amber-800 dark:text-amber-300">
+                Complete payment of <strong>${currentFee}</strong> before the countdown ends to convert this reserved slot into a confirmed appointment.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={submitting || holdSecondsLeft === 0}
+                  onClick={handleConfirmHoldPayment}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>{submitting ? 'Confirming...' : 'Pay & Confirm Consultation'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={holdingSlot}
+                  onClick={handleReleaseHold}
+                  className="px-3.5 py-2 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 rounded-xl text-xs font-semibold"
+                >
+                  Release Hold
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -927,7 +1064,7 @@ export function BookingForm({
             </div>
           </div>
 
-          {/* Action Buttons: Add to Calendar (.ics) and View Appointments */}
+          {/* Action Buttons: Add to Calendar (.ics), Receipt PDF, and Done */}
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
             <button
               type="button"
@@ -941,6 +1078,15 @@ export function BookingForm({
             >
               <Download className="w-4 h-4" />
               <span>Add to Calendar (.ics)</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => downloadAppointmentReceiptPdf(confirmedAppointment)}
+              className="w-full sm:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+            >
+              <FileText className="w-4 h-4" />
+              <span>Receipt PDF</span>
             </button>
 
             {onCancel && (
@@ -972,7 +1118,7 @@ export function BookingForm({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             {onCancel && (
               <button
                 type="button"
@@ -994,15 +1140,28 @@ export function BookingForm({
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={handleSubmitBooking}
-                disabled={submitting || !healthIssue.trim() || (requiresConsent && !consentChecked)}
-                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{submitting ? 'Booking Consultation...' : 'Confirm & Schedule'}</span>
-              </button>
+              <>
+                {!activeHold && (
+                  <button
+                    type="button"
+                    onClick={handleHoldAndCheckout}
+                    disabled={holdingSlot || submitting || !healthIssue.trim() || (requiresConsent && !consentChecked)}
+                    className="px-4 py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>{holdingSlot ? 'Holding Slot...' : `Hold (${policy.slotHoldMinutes}m) & Pay`}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSubmitBooking}
+                  disabled={submitting || Boolean(activeHold) || !healthIssue.trim() || (requiresConsent && !consentChecked)}
+                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>{submitting ? 'Booking Consultation...' : 'Confirm & Schedule'}</span>
+                </button>
+              </>
             )}
           </div>
         </div>

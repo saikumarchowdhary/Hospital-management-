@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   AlertCircle,
@@ -16,10 +16,23 @@ import {
   Lock,
   Building2,
   UserPlus,
+  Sparkles,
+  Activity,
+  Ticket,
+  FileText,
+  Pill,
+  CreditCard,
+  BedDouble,
+  Wrench,
+  Flame,
+  Zap,
+  ArrowRight,
+  Sparkle,
 } from 'lucide-react';
 import { apiRequest, setAccessToken } from '../lib/api';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 import { evaluatePasswordStrength } from '../lib/passwordValidation';
+import { ALL_16_HOSPITAL_ROLES, HospitalRoleDefinition, findRoleById } from '../lib/hospitalRoles';
 
 const CONSENT_VERSION = 'v2.0';
 const CONSENT_TEXT =
@@ -27,16 +40,18 @@ const CONSENT_TEXT =
 
 export type LoginPortalType =
   | 'patient'
+  | 'doctor'
   | 'staff'
   | 'admin'
   | 'department_admin'
   | 'hr'
   | 'publisher'
   | 'approver'
-  | 'hr_publisher';
+  | 'hr_publisher'
+  | 'management';
 
 export type HrPubSubRole = 'hr' | 'publisher' | 'approver';
-export type AccountTypeOption = 'patient' | 'candidate' | 'doctor' | 'staff' | 'admin' | 'department_admin';
+export type AccountTypeOption = 'patient' | 'candidate' | 'doctor' | 'staff' | 'hr' | 'admin' | 'department_admin';
 
 function extractAccessToken(res: any): string | null {
   if (!res || typeof res !== 'object') return null;
@@ -53,13 +68,34 @@ function extractAccessToken(res: any): string | null {
   );
 }
 
+function formatAuthError(err: any, fallback: string): string {
+  if (!err) return fallback;
+  const code = err?.details?.code;
+  const status = err?.status;
+  const rawMsg = String(err?.message || '').trim();
+  if (status === 0 || /server connection error|failed to fetch|network/i.test(rawMsg)) {
+    return 'Server connection error. Unable to reach the server. Please try again.';
+  }
+  if (status === 503 || /database connection error/i.test(rawMsg)) {
+    return 'Database connection error. Please try again in a moment.';
+  }
+  if (code === 'ACCOUNT_NOT_FOUND') {
+    return 'Account not found. Please check your email address, phone number, or user ID.';
+  }
+  if (code === 'INVALID_CREDENTIALS' || rawMsg === 'Invalid credentials.') {
+    return 'Invalid email or password. Please check your credentials and try again.';
+  }
+  return rawMsg || fallback;
+}
+
 interface AuthModalProps {
   open: boolean;
   canClose: boolean;
   needsSetup: boolean;
   demoAccounts: any[];
   initialPortal?: LoginPortalType;
-  initialTab?: 'login' | 'register';
+  initialRoleId?: string;
+  initialTab?: 'login' | 'register' | 'forgot';
   initialAccountType?: AccountTypeOption;
   onClose: () => void;
   onAuthenticated: (user: any, message: string) => void;
@@ -72,6 +108,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   needsSetup,
   demoAccounts,
   initialPortal = 'patient',
+  initialRoleId,
   initialTab = 'login',
   initialAccountType,
   onClose,
@@ -80,6 +117,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'login' | 'register' | 'forgot'>(initialTab);
   const [portal, setPortal] = useState<LoginPortalType>(initialPortal);
+  const [selectedRoleId, setSelectedRoleId] = useState<string>(() => initialRoleId || initialPortal || 'patient');
+  const [setupSeedAllRoles, setSetupSeedAllRoles] = useState(true);
+  const [needsSetupOverride, setNeedsSetupOverride] = useState(false);
+  const [activeCategoryFilter, setActiveCategoryFilter] = useState<string>('All');
   const [patientSubRole, setPatientSubRole] = useState<'patient' | 'candidate'>('patient');
   const [hrPubRole, setHrPubRole] = useState<HrPubSubRole>('hr');
 
@@ -159,6 +200,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [otpVerified, setOtpVerified] = useState(false);
   const [otpHint, setOtpHint] = useState<string | null>(null);
 
+  // Bot protection fields for HR self-signup
+  const [honeypot, setHoneypot] = useState('');
+  const formStartedAtRef = useRef<number>(Date.now());
+
   useEffect(() => {
     setPortal(initialPortal);
     if (initialPortal === 'hr') setHrPubRole('hr');
@@ -171,15 +216,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setTab(initialTab);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setHoneypot('');
+    setLoginPassword('');
+    setShowLoginPass(false);
+    if (!canClose) {
+      setLoginId('');
+    }
+    setForgotStage2(false);
+    setResetCode('');
+    setResetNewPass('');
+    setShowResetPass(false);
+    setOtpSent(false);
+    setOtpCode('');
+    setOtpVerified(false);
+    setOtpHint(null);
+    setReg((prev) => ({
+      ...prev,
+      password: '',
+      confirm: '',
+      verification_code: '',
+    }));
+    formStartedAtRef.current = Date.now();
     const defaultType: AccountTypeOption =
       initialAccountType ||
-      (initialPortal === 'admin'
+      (initialPortal === 'doctor'
+        ? 'doctor'
+        : initialPortal === 'staff'
+        ? 'staff'
+        : initialPortal === 'admin'
         ? 'admin'
         : initialPortal === 'department_admin'
         ? 'department_admin'
+        : initialPortal === 'hr'
+        ? 'hr'
         : 'patient');
     setAccountType(defaultType);
-  }, [open, initialTab, initialAccountType, initialPortal]);
+  }, [open, canClose, initialTab, initialAccountType, initialPortal]);
 
   useEffect(() => {
     if (!open || needsSetup) return;
@@ -196,7 +268,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setReg((prev) => ({
           ...prev,
           branch_id: prev.branch_id || String(meta.branches?.[0]?.id || 1),
-          department_id: prev.department_id || String(meta.departments?.[0]?.id || ''),
+          department_id: prev.department_id || (defaultTypeHrCheck(initialAccountType, initialPortal) ? '' : String(meta.departments?.[0]?.id || '')),
           specialty_id: prev.specialty_id || String(meta.specialties?.[0]?.id || ''),
           requested_role:
             prev.requested_role ||
@@ -206,7 +278,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       .catch(() => {});
   }, [open, needsSetup]);
 
+  function defaultTypeHrCheck(accType?: AccountTypeOption, port?: LoginPortalType) {
+    return accType === 'hr' || port === 'hr';
+  }
+
   if (!open) return null;
+
+  const handleQuickInitialize = async () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setBusy(true);
+    try {
+      const res = await apiRequest('/api/auth/quick-initialize', { method: 'POST' });
+      const token = extractAccessToken(res) || res.token;
+      if (token) setAccessToken(token);
+      onSetupComplete();
+      onAuthenticated(res.user, res.message || 'Hospital initialized with all 16 roles and sample staff.');
+    } catch (err: any) {
+      setErrorMsg(formatAuthError(err, 'Quick initialization failed.'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submitSetup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -229,13 +322,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           email: setupForm.email,
           mobile: setupForm.mobile,
           password: setupForm.password,
+          seed_all_roles: setupSeedAllRoles,
         },
       });
       setAccessToken(res.token || res.accessToken);
       onSetupComplete();
       onAuthenticated(res.user, `Initial administrator ${res.user.full_name} created.`);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Administrator setup failed.');
+      setErrorMsg(formatAuthError(err, 'Administrator setup failed.'));
     } finally {
       setBusy(false);
     }
@@ -245,6 +339,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+    if (!loginId.trim() || !loginPassword) {
+      setErrorMsg('Please enter both your email/username and password.');
+      return;
+    }
     setBusy(true);
     try {
       const payload: Record<string, any> = {
@@ -255,6 +353,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       };
       if (portal === 'patient') {
         payload.expected_role = patientSubRole;
+      } else if (portal === 'doctor') {
+        payload.expected_role = 'doctor';
       } else if (portal === 'admin') {
         payload.expected_role = 'admin';
       } else if (portal === 'department_admin') {
@@ -279,11 +379,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setErrorMsg('You do not have admin access.');
         return;
       }
+      if (portal === 'doctor' && res.user?.role !== 'doctor') {
+        await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => {});
+        setAccessToken(null);
+        setErrorMsg('This portal is restricted to Doctors only.');
+        return;
+      }
       const token = extractAccessToken(res);
       setAccessToken(token);
       onAuthenticated(res.user, `Signed in as ${res.user.full_name} (${res.user.role_name}).`);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Sign in failed.');
+      setErrorMsg(formatAuthError(err, 'Sign in failed.'));
     } finally {
       setBusy(false);
     }
@@ -368,7 +474,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setBusy(true);
     try {
       let res: any;
-      if (accountType === 'admin' || accountType === 'department_admin') {
+      if (accountType === 'hr') {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reg.email.trim())) {
+          setErrorMsg('Please enter a valid work email address.');
+          setBusy(false);
+          return;
+        }
+        res = await apiRequest('/api/auth/hr-signup', {
+          method: 'POST',
+          body: {
+            full_name: reg.full_name.trim(),
+            email: reg.email.trim(),
+            phone: reg.mobile.trim(),
+            mobile: reg.mobile.trim(),
+            password: reg.password,
+            confirm_password: reg.confirm,
+            employee_id: reg.employee_id.trim() || undefined,
+            department_id: reg.department_id ? Number(reg.department_id) : undefined,
+            website: honeypot,
+            form_started_at: formStartedAtRef.current,
+          },
+        });
+      } else if (accountType === 'admin' || accountType === 'department_admin') {
         res = await apiRequest('/api/auth/register-admin-hr', {
           method: 'POST',
           body: {
@@ -496,7 +623,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setTab('login');
       }, 1500);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Registration failed.');
+      setErrorMsg(formatAuthError(err, 'Registration failed.'));
     } finally {
       setBusy(false);
     }
@@ -514,7 +641,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setForgotStage2(true);
       setSuccessMsg(res.demoResetCode ? `${res.message} Code: ${res.demoResetCode}` : res.message);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Could not process request.');
+      setErrorMsg(formatAuthError(err, 'Could not process request.'));
     }
   };
 
@@ -535,93 +662,115 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setForgotStage2(false);
       setTab('login');
     } catch (err: any) {
-      setErrorMsg(err.message || 'Password reset failed.');
+      setErrorMsg(formatAuthError(err, 'Password reset failed.'));
     }
   };
 
-  const PORTAL_CARDS: Array<{ id: LoginPortalType; title: string; subtitle: string; icon: any; accent: string }> = [
-    { id: 'patient', title: 'Patient / Candidate', subtitle: 'EHR & Careers', icon: User, accent: 'text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 border-cyan-200 dark:border-cyan-800' },
-    { id: 'staff', title: 'Hospital Staff', subtitle: 'Doctors & Clinical Ops', icon: Stethoscope, accent: 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800' },
-    { id: 'hr', title: 'HR Login', subtitle: 'Workforce & Hiring', icon: Briefcase, accent: 'text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800' },
-    { id: 'department_admin', title: 'Department Admin', subtitle: 'Scoped Dept Operations', icon: Building2, accent: 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800' },
-    { id: 'admin', title: 'Admin', subtitle: 'System Admin & RBAC', icon: Shield, accent: 'text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700' },
-    { id: 'publisher', title: 'Publisher', subtitle: 'Notices & Campaigns', icon: Megaphone, accent: 'text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800' },
-    { id: 'approver', title: 'Approver', subtitle: 'Compliance Sign-off', icon: ClipboardCheck, accent: 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 border-amber-200 dark:border-amber-800' },
-  ];
+  const renderRoleIcon = (roleId: string, className = 'w-4 h-4') => {
+    switch (roleId) {
+      case 'patient': return <User className={className} />;
+      case 'doctor': return <Stethoscope className={className} />;
+      case 'nursing': return <Activity className={className} />;
+      case 'receptionist': return <Ticket className={className} />;
+      case 'laboratory': return <Sparkles className={className} />;
+      case 'radiology': return <Eye className={className} />;
+      case 'pharmacy': return <Pill className={className} />;
+      case 'accountant': return <CreditCard className={className} />;
+      case 'ward-staff': return <BedDouble className={className} />;
+      case 'ot-technician': return <Shield className={className} />;
+      case 'emergency': return <Flame className={className} />;
+      case 'inventory': return <Wrench className={className} />;
+      case 'medical-records': return <FileText className={className} />;
+      case 'hr': return <Briefcase className={className} />;
+      case 'admin': return <Shield className={className} />;
+      case 'management': return <Building2 className={className} />;
+      default: return <User className={className} />;
+    }
+  };
 
-  const portalHeading =
-    portal === 'admin'
-      ? 'Admin Secure Login'
-      : portal === 'department_admin'
-      ? 'Department Admin Secure Login'
-      : portal === 'hr'
-      ? 'HR / Workforce Portal Login'
-      : portal === 'publisher'
-      ? 'Publisher Portal Login'
-      : portal === 'approver'
-      ? 'Approver Portal Login'
-      : portal === 'hr_publisher'
-      ? hrPubRole === 'hr'
-        ? 'HR / Hiring Team Login'
-        : hrPubRole === 'publisher'
-        ? 'Publisher Login'
-        : 'Approver Login'
-      : portal === 'staff'
-      ? 'Hospital Staff Portal Login'
-      : patientSubRole === 'candidate'
-      ? 'Candidate Careers Login'
-      : 'Patient Portal Login';
+  const currentRoleDef: HospitalRoleDefinition =
+    findRoleById(selectedRoleId) ||
+    ALL_16_HOSPITAL_ROLES.find((r) => r.portalType === portal) ||
+    ALL_16_HOSPITAL_ROLES[0];
 
-  const identifierLabel =
-    portal === 'admin'
-      ? 'Admin Name (or Email / Phone)'
-      : portal === 'department_admin'
-      ? 'Department Admin Name (or Email / Phone)'
-      : 'Email or Phone';
+  const handleSelectRole = (roleDef: HospitalRoleDefinition) => {
+    setSelectedRoleId(roleDef.id);
+    setPortal(roleDef.portalType);
+    if (roleDef.id === 'candidate') {
+      setPatientSubRole('candidate');
+    } else if (roleDef.id === 'patient') {
+      setPatientSubRole('patient');
+    }
+    setLoginId(roleDef.defaultDemo.email);
+    setLoginPassword(roleDef.defaultDemo.pass);
+    setErrorMsg(null);
+    setSuccessMsg(`Selected ${roleDef.title}. Loaded demo credentials for ${roleDef.defaultDemo.name}.`);
+  };
 
-  const identifierPlaceholder =
-    portal === 'admin'
-      ? 'Enter your Admin Name (or email / phone)'
-      : portal === 'department_admin'
-      ? 'Enter your Department Admin Name (or email / phone)'
-      : portal === 'hr' || portal === 'publisher' || portal === 'approver'
-      ? `Work email, phone number, or ${portal.toUpperCase()} ID`
-      : portal === 'hr_publisher'
-      ? `Work email, phone number, or ${hrPubRole.toUpperCase()} ID`
-      : portal === 'staff'
-      ? 'Email, phone (+91...), or Staff ID'
-      : patientSubRole === 'candidate'
-      ? 'Email, phone number, or Candidate ID'
-      : 'Email, phone (+91...), or Patient ID';
+  const filteredRoles = ALL_16_HOSPITAL_ROLES.filter((r) => {
+    if (activeCategoryFilter === 'All') return true;
+    if (activeCategoryFilter === 'Clinical') {
+      return r.category === 'Clinical & Medical' || r.category === 'Nursing & Inpatient Care' || r.category === 'Emergency & Surgical';
+    }
+    if (activeCategoryFilter === 'Diagnostics') {
+      return r.category === 'Diagnostics & Pharmacy';
+    }
+    if (activeCategoryFilter === 'Front Desk') {
+      return r.category === 'Front Desk & Financials';
+    }
+    if (activeCategoryFilter === 'Ops & OT') {
+      return r.category === 'Emergency & Surgical' || r.category === 'Logistics & Medical Records';
+    }
+    if (activeCategoryFilter === 'Governance') {
+      return r.category === 'Executive & Governance' || r.category === 'Patient & Public';
+    }
+    return true;
+  });
+
+  const isSetupActive = needsSetup && !needsSetupOverride;
+
+  const portalHeading = currentRoleDef ? currentRoleDef.title : 'Hospital Login Portal';
+  const identifierLabel = currentRoleDef ? currentRoleDef.identifierLabel : 'Email, Phone, or Staff ID';
+  const identifierPlaceholder = currentRoleDef ? currentRoleDef.identifierPlaceholder : 'Enter your email or phone';
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-2xl w-full p-6 border border-slate-100 dark:border-slate-800 space-y-4 my-8 max-h-[94vh] overflow-y-auto text-slate-900 dark:text-slate-100">
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-3xl w-full p-6 border border-slate-100 dark:border-slate-800 space-y-4 my-8 max-h-[94vh] overflow-y-auto text-slate-900 dark:text-slate-100">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100">
-              {needsSetup
-                ? 'Initial Hospital Administrator Setup'
-                : tab === 'login'
-                ? portalHeading
-                : tab === 'register'
-                ? 'Create Account'
-                : 'Reset Password'}
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {needsSetup
-                ? 'Create the first Administrator account to initialize your hospital instance'
-                : 'Department-aware hospital authentication & role-protected portal access'}
+            <div className="flex items-center gap-2">
+              <h3 className="font-bold text-lg text-slate-900 dark:text-slate-100">
+                {isSetupActive
+                  ? 'Hospital Setup & 16-Role Initialization'
+                  : tab === 'login'
+                  ? portalHeading
+                  : tab === 'register'
+                  ? 'Create Hospital Account'
+                  : 'Reset Password'}
+              </h3>
+              {!isSetupActive && tab === 'login' && (
+                <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${currentRoleDef.accent.badgeBg} ${currentRoleDef.accent.badgeText}`}>
+                  {currentRoleDef.badge}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {isSetupActive
+                ? 'One-click bootstrap all 16 departments & sample staff, or create a custom administrator.'
+                : currentRoleDef.description}
             </p>
           </div>
-          {canClose && (
-            <button onClick={onClose} className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200" aria-label="Close">
-              <X className="w-5 h-5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
-        {!needsSetup && (
+        {!isSetupActive && (
           <div className="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
             <button
               type="button"
@@ -635,17 +784,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 tab === 'login' ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs' : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              Sign In
+              Sign In (All 16 Roles)
             </button>
             <button
               type="button"
               data-testid="tab-create-account"
               onClick={() => {
                 setTab('register');
-                if (portal === 'admin') {
+                formStartedAtRef.current = Date.now();
+                if (currentRoleDef.roleCode === 'doctor') {
+                  setAccountType('doctor');
+                } else if (currentRoleDef.roleCode === 'admin') {
                   setAccountType('admin');
-                } else if (portal === 'department_admin') {
+                } else if (currentRoleDef.roleCode === 'department_admin') {
                   setAccountType('department_admin');
+                } else if (currentRoleDef.roleCode === 'hr') {
+                  setAccountType('hr');
+                } else if (currentRoleDef.roleCode === 'patient') {
+                  setAccountType('patient');
+                } else {
+                  setAccountType('staff');
+                  if (currentRoleDef.staffSubRole) {
+                    setReg((prev) => ({ ...prev, requested_role: currentRoleDef.staffSubRole! }));
+                  }
                 }
                 setErrorMsg(null);
                 setSuccessMsg(null);
@@ -672,95 +833,208 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        {needsSetup ? (
-          <form onSubmit={submitSetup} className="space-y-3">
-            <input
-              required
-              value={setupForm.full_name}
-              onChange={(e) => setSetupForm({ ...setupForm, full_name: e.target.value })}
-              placeholder="Administrator Full Name"
-              className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
-            />
-            <input
-              required
-              type="email"
-              value={setupForm.email}
-              onChange={(e) => setSetupForm({ ...setupForm, email: e.target.value })}
-              placeholder="Administrator Email"
-              className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
-            />
-            <input
-              value={setupForm.mobile}
-              onChange={(e) => setSetupForm({ ...setupForm, mobile: e.target.value })}
-              placeholder="Mobile Number (optional)"
-              className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="relative">
+        {isSetupActive ? (
+          <div className="space-y-4">
+            {/* 1-Click Instant Hospital Setup */}
+            <div className="p-4 bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-teal-500/10 border-2 border-blue-500/30 rounded-2xl space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-md">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div className="flex-1">
+                  <div className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                    <span>⚡ 1-Click Instant Hospital Initialization</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300">
+                      Recommended
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                    Instantly provisions all 16 hospital roles (Doctors, Nurses, Reception, Pharmacy, Labs, Wards, etc.) with pre-configured departments, reference beds, and sample staff.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleQuickInitialize}
+                className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-semibold text-xs rounded-xl shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer"
+              >
+                <Zap className="w-4 h-4" />
+                <span>{busy ? 'Initializing Hospital & All 16 Roles...' : 'Initialize All 16 Roles & Sign In as Admin'}</span>
+              </button>
+            </div>
+
+            <div className="relative flex items-center justify-center my-2">
+              <div className="border-t border-slate-200 dark:border-slate-700 w-full"></div>
+              <span className="bg-white dark:bg-slate-900 px-3 text-[10px] font-bold tracking-wider text-slate-400 dark:text-slate-500 shrink-0 uppercase">
+                OR CREATE CUSTOM ADMINISTRATOR MANUALLY
+              </span>
+            </div>
+
+            <form onSubmit={submitSetup} className="space-y-3">
+              <input
+                required
+                value={setupForm.full_name}
+                onChange={(e) => setSetupForm({ ...setupForm, full_name: e.target.value })}
+                placeholder="Administrator Full Name"
+                className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
+              />
+              <input
+                required
+                type="email"
+                value={setupForm.email}
+                onChange={(e) => setSetupForm({ ...setupForm, email: e.target.value })}
+                placeholder="Administrator Email"
+                className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
+              />
+              <input
+                value={setupForm.mobile}
+                onChange={(e) => setSetupForm({ ...setupForm, mobile: e.target.value })}
+                placeholder="Mobile Number (optional)"
+                className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="relative">
+                  <input
+                    required
+                    type={showSetupPass ? 'text' : 'password'}
+                    minLength={8}
+                    value={setupForm.password}
+                    onChange={(e) => setSetupForm({ ...setupForm, password: e.target.value })}
+                    placeholder="Password (8+ chars, 1 number)"
+                    aria-invalid={setupForm.password.length > 0 && !evaluatePasswordStrength(setupForm.password).meetsRequirements}
+                    className="w-full pl-3.5 pr-9 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
+                  />
+                  <button type="button" onClick={() => setShowSetupPass(!showSetupPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    {showSetupPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
                 <input
                   required
                   type={showSetupPass ? 'text' : 'password'}
                   minLength={8}
-                  value={setupForm.password}
-                  onChange={(e) => setSetupForm({ ...setupForm, password: e.target.value })}
-                  placeholder="Password (8+ chars, 1 number)"
-                  aria-invalid={setupForm.password.length > 0 && !evaluatePasswordStrength(setupForm.password).meetsRequirements}
-                  className="w-full pl-3.5 pr-9 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
+                  value={setupForm.confirm}
+                  onChange={(e) => setSetupForm({ ...setupForm, confirm: e.target.value })}
+                  placeholder="Confirm Password"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                 />
-                <button type="button" onClick={() => setShowSetupPass(!showSetupPass)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
-                  {showSetupPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
               </div>
-              <input
-                required
-                type={showSetupPass ? 'text' : 'password'}
-                minLength={8}
-                value={setupForm.confirm}
-                onChange={(e) => setSetupForm({ ...setupForm, confirm: e.target.value })}
-                placeholder="Confirm Password"
-                className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
-              />
+              <PasswordStrengthMeter password={setupForm.password} confirmPassword={setupForm.confirm} compact />
+              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={setupSeedAllRoles}
+                  onChange={(e) => setSetupSeedAllRoles(e.target.checked)}
+                  className="rounded text-blue-600"
+                />
+                <span>Also initialize sample staff, doctors & wards across all 16 departments (Recommended)</span>
+              </label>
+              <button disabled={busy} type="submit" className="w-full py-2.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white font-semibold text-sm rounded-xl">
+                {busy ? 'Creating Administrator...' : 'Create Administrator Account'}
+              </button>
+            </form>
+
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+              <span className="text-slate-500 dark:text-slate-400">Want to explore all 16 portals first?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setNeedsSetupOverride(true);
+                  setTab('login');
+                }}
+                className="font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+              >
+                Browse All 16 Roles &amp; Sign In →
+              </button>
             </div>
-            <PasswordStrengthMeter password={setupForm.password} confirmPassword={setupForm.confirm} compact />
-            <button disabled={busy} type="submit" className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm rounded-xl">
-              Create Administrator Account
-            </button>
-          </form>
+          </div>
         ) : tab === 'login' ? (
           <>
-            {/* Dedicated Role-Based Login Portals */}
-            <div>
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                Select Role Login Portal
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {PORTAL_CARDS.map((card) => {
-                  const Icon = card.icon;
-                  const active = portal === card.id;
+            {/* All 16 Roles Navigation & Category Filter */}
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Select Hospital Portal ({ALL_16_HOSPITAL_ROLES.length} Roles Available)
+                </div>
+                <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                  {['All', 'Clinical', 'Diagnostics', 'Front Desk', 'Ops & OT', 'Governance'].map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setActiveCategoryFilter(cat)}
+                      className={`px-2 py-0.5 rounded-lg font-medium transition-all ${
+                        activeCategoryFilter === cat
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 16 Roles Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1">
+                {filteredRoles.map((rDef) => {
+                  const isSelected = selectedRoleId === rDef.id;
                   return (
                     <button
-                      key={card.id}
+                      key={rDef.id}
                       type="button"
-                      data-testid={`portal-${card.id}`}
-                      onClick={() => {
-                        setPortal(card.id);
-                        setErrorMsg(null);
-                      }}
-                      className={`p-2.5 rounded-xl border text-left transition-all ${
-                        active
-                          ? 'border-blue-600 dark:border-blue-500 bg-blue-50/70 dark:bg-blue-950/40 ring-2 ring-blue-600/20'
+                      data-testid={`portal-${rDef.id}`}
+                      onClick={() => handleSelectRole(rDef)}
+                      className={`p-2 rounded-xl border text-left transition-all relative flex flex-col justify-between ${
+                        isSelected
+                          ? 'border-blue-600 dark:border-blue-500 bg-blue-50/80 dark:bg-blue-950/50 ring-2 ring-blue-600/30 shadow-xs'
                           : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/70 hover:bg-slate-50 dark:hover:bg-slate-800'
                       }`}
                     >
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center mb-1.5 border ${card.accent}`}>
-                        <Icon className="w-3.5 h-3.5" />
+                      <div className="flex items-center justify-between mb-1">
+                        <div className={`w-6 h-6 rounded-lg flex items-center justify-center border ${rDef.accent.borderLight} ${rDef.accent.bgLight} ${rDef.accent.textLight}`}>
+                          {renderRoleIcon(rDef.id, 'w-3.5 h-3.5')}
+                        </div>
+                        <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded ${rDef.accent.badgeBg} ${rDef.accent.badgeText}`}>
+                          {rDef.badge.split(' ')[0]}
+                        </span>
                       </div>
-                      <div className="font-bold text-xs text-slate-900 dark:text-slate-100 leading-tight">{card.title}</div>
-                      <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">{card.subtitle}</div>
+                      <div>
+                        <div className="font-bold text-xs text-slate-900 dark:text-slate-100 truncate">{rDef.shortTitle}</div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate mt-0.5">{rDef.badge}</div>
+                      </div>
                     </button>
                   );
                 })}
               </div>
+
+              {/* Selected Role Active Card Info & Autofill Button */}
+              {currentRoleDef && (
+                <div className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${currentRoleDef.accent.bgLight} ${currentRoleDef.accent.borderLight}`}>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-xs text-slate-900 dark:text-slate-100">{currentRoleDef.title}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 font-medium text-slate-700 dark:text-slate-300">
+                        {currentRoleDef.category}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-1 mt-0.5">
+                      {currentRoleDef.description}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginId(currentRoleDef.defaultDemo.email);
+                      setLoginPassword(currentRoleDef.defaultDemo.pass);
+                      setSuccessMsg(`Autofilled demo credentials for ${currentRoleDef.shortTitle} (${currentRoleDef.defaultDemo.email}).`);
+                    }}
+                    className="shrink-0 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>Autofill {currentRoleDef.shortTitle} Credentials</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {portal === 'patient' && (
@@ -786,52 +1060,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            {portal === 'hr_publisher' && (
-              <div className="p-2.5 bg-indigo-50/60 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 rounded-xl space-y-1.5">
-                <p className="text-[11px] font-semibold text-indigo-900 dark:text-indigo-200">Select HR / Publisher Role:</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { id: 'hr', label: 'HR / Hiring Team', icon: Briefcase },
-                    { id: 'publisher', label: 'Publisher', icon: Megaphone },
-                    { id: 'approver', label: 'Approver', icon: ClipboardCheck },
-                  ].map((sub) => {
-                    const SubIcon = sub.icon;
-                    const active = hrPubRole === sub.id;
-                    return (
-                      <button
-                        key={sub.id}
-                        type="button"
-                        data-testid={`subrole-${sub.id}`}
-                        onClick={() => {
-                          setHrPubRole(sub.id as HrPubSubRole);
-                          setErrorMsg(null);
-                        }}
-                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold border transition-all ${
-                          active
-                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
-                        }`}
-                      >
-                        <SubIcon className="w-3.5 h-3.5" />
-                        <span className="truncate">{sub.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {(portal === 'admin' || portal === 'department_admin') && (
-              <div className="p-2.5 bg-slate-900 dark:bg-slate-800 text-white rounded-xl flex items-center gap-2.5 text-xs">
-                <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>
-                  {portal === 'department_admin'
-                    ? 'Department Admin Entry: Access is strictly scoped to your assigned hospital department.'
-                    : 'Super Admin Entry: Full governance across all hospital departments, RBAC & audit logs.'}
-                </span>
-              </div>
-            )}
-
             <form onSubmit={submitLogin} className="space-y-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
@@ -848,11 +1076,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  {portal === 'admin'
-                    ? 'Admin Password'
-                    : portal === 'department_admin'
-                    ? 'Department Admin Password'
-                    : 'Password'}
+                  Password
                 </label>
                 <div className="relative">
                   <input
@@ -860,13 +1084,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     type={showLoginPass ? 'text' : 'password'}
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder={
-                      portal === 'admin'
-                        ? 'Enter Admin Password'
-                        : portal === 'department_admin'
-                        ? 'Enter Department Admin Password'
-                        : 'Enter your password'
-                    }
+                    placeholder="Enter your password"
                     className="w-full pl-3.5 pr-10 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                   />
                   <button
@@ -902,54 +1120,62 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 className={`w-full py-2.5 font-semibold text-sm rounded-xl text-white flex items-center justify-center gap-2 ${
                   portal === 'admin'
                     ? 'bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600'
-                    : portal === 'department_admin'
+                    : portal === 'department_admin' || portal === 'management'
                     ? 'bg-indigo-600 hover:bg-indigo-700'
-                    : portal === 'hr' || portal === 'publisher' || portal === 'approver' || portal === 'hr_publisher'
-                    ? 'bg-indigo-600 hover:bg-indigo-700'
+                    : portal === 'hr'
+                    ? 'bg-sky-600 hover:bg-sky-700'
                     : 'bg-blue-600 hover:bg-blue-700'
                 }`}
               >
                 {(portal === 'admin' || portal === 'department_admin') && <Lock className="w-4 h-4" />}
                 <span>
-                  {busy
-                    ? 'Authenticating...'
-                    : portal === 'admin' || portal === 'department_admin'
-                    ? 'Secure Login'
-                    : 'Sign In'}
+                  {busy ? 'Authenticating...' : `Sign in to ${currentRoleDef.title}`}
                 </span>
               </button>
             </form>
 
-            {demoAccounts.length > 0 && (
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800">
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">Quick Portal Sign-In (Staging/Demo Mode)</p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-36 overflow-y-auto">
-                  {demoAccounts.slice(0, 20).map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={async () => {
-                        setErrorMsg(null);
-                        try {
-                          const res = await apiRequest('/api/auth/login', {
-                            method: 'POST',
-                            body: { identifier: acc.email, password: acc.password, remember: true },
-                          });
-                          setAccessToken(extractAccessToken(res));
-                          onAuthenticated(res.user, `Signed in as ${res.user.full_name}.`);
-                        } catch (err: any) {
-                          setErrorMsg(err.message || 'Demo login failed.');
-                        }
-                      }}
-                      className="p-2 text-left bg-slate-50 dark:bg-slate-800/70 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-xl text-[11px]"
-                    >
-                      <div className="font-bold text-slate-900 dark:text-slate-100 truncate">{acc.label}</div>
-                      <div className="text-slate-500 dark:text-slate-400 truncate">{acc.name}</div>
-                    </button>
-                  ))}
-                </div>
+            {/* Quick 1-Click Role Direct Logins for Testing */}
+            <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span>⚡ Instant 1-Click Role Direct Login</span>
+                <span>Click any badge to sign in immediately</span>
               </div>
-            )}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-32 overflow-y-auto pr-1">
+                {ALL_16_HOSPITAL_ROLES.map((rDef) => (
+                  <button
+                    key={rDef.id}
+                    type="button"
+                    onClick={async () => {
+                      setErrorMsg(null);
+                      setBusy(true);
+                      try {
+                        const res = await apiRequest('/api/auth/login', {
+                          method: 'POST',
+                          body: { identifier: rDef.defaultDemo.email, password: rDef.defaultDemo.pass, remember: true },
+                        });
+                        setAccessToken(extractAccessToken(res));
+                        onAuthenticated(res.user, `Signed in as ${res.user.full_name} (${res.user.role_name}).`);
+                      } catch (err: any) {
+                        setErrorMsg(err.message || `Demo login for ${rDef.shortTitle} failed.`);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="p-1.5 text-left bg-slate-50 dark:bg-slate-800/70 hover:bg-blue-50 dark:hover:bg-blue-950/40 border border-slate-200 dark:border-slate-700 rounded-lg text-[10px] flex items-center justify-between gap-1 group transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400">
+                        {rDef.shortTitle}
+                      </div>
+                      <div className="text-slate-500 dark:text-slate-400 truncate text-[9px]">{rDef.defaultDemo.name}</div>
+                    </div>
+                    <span className="text-[8px] px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-mono shrink-0">
+                      Login →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </>
         ) : tab === 'forgot' ? (
           <div className="space-y-4">
@@ -1008,12 +1234,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <form onSubmit={submitRegister} className="space-y-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">I am a...</label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
                   { id: 'patient', label: 'Patient' },
                   { id: 'doctor', label: 'Doctor' },
                   { id: 'candidate', label: 'Candidate' },
                   { id: 'staff', label: 'Hospital Staff' },
+                  { id: 'hr', label: 'HR Staff' },
                   { id: 'admin', label: 'Admin' },
                   { id: 'department_admin', label: 'Department Admin' },
                 ].map((opt) => (
@@ -1024,6 +1251,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onClick={() => {
                       setAccountType(opt.id as AccountTypeOption);
                       setErrorMsg(null);
+                      formStartedAtRef.current = Date.now();
                     }}
                     className={`py-2 px-2 rounded-xl text-xs font-semibold border transition-all ${
                       accountType === opt.id
@@ -1035,6 +1263,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </button>
                 ))}
               </div>
+              {accountType === 'hr' && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
+                  Create a Human Resources account for workforce directory, shifts, attendance, leave, payroll, and recruitment. No email OTP required.
+                </p>
+              )}
               {(accountType === 'admin' || accountType === 'department_admin') && (
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">
                   {accountType === 'admin'
@@ -1045,6 +1278,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             <>
+                {/* Bot honeypot field */}
+                <div className="hidden" aria-hidden="true">
+                  <label>
+                    Website
+                    <input
+                      type="text"
+                      name="website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={honeypot}
+                      onChange={(e) => setHoneypot(e.target.value)}
+                    />
+                  </label>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     required
@@ -1055,6 +1303,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         ? 'Admin Full Name *'
                         : accountType === 'department_admin'
                         ? 'Department Admin Full Name *'
+                        : accountType === 'hr'
+                        ? 'Full Name *'
                         : 'Full Legal Name'
                     }
                     className="sm:col-span-2 w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
@@ -1065,7 +1315,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     value={reg.email}
                     onChange={(e) => setReg({ ...reg, email: e.target.value })}
                     placeholder={
-                      accountType === 'doctor' || accountType === 'staff' || accountType === 'admin' || accountType === 'department_admin'
+                      accountType === 'doctor' || accountType === 'staff' || accountType === 'hr' || accountType === 'admin' || accountType === 'department_admin'
                         ? 'Work Email'
                         : 'Email Address'
                     }
@@ -1075,35 +1325,68 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     required
                     value={reg.mobile}
                     onChange={(e) => setReg({ ...reg, mobile: e.target.value })}
-                    placeholder="Mobile Number (+1-555-0199)"
+                    placeholder="Phone Number (+1-555-0199)"
                     className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400 rounded-xl text-sm"
                   />
                 </div>
 
-                <div className="p-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Optional Email Verification (OTP)
-                    </span>
-                    <button type="button" onClick={sendOtp} className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-blue-700 dark:text-blue-400">
-                      Send Code
-                    </button>
-                  </div>
-                  {otpSent && (
-                    <div className="flex items-center gap-2">
-                      <input
-                        value={otpCode}
-                        onChange={(e) => setOtpCode(e.target.value)}
-                        placeholder="6-digit code"
-                        className="flex-1 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
-                      />
-                      <button type="button" onClick={verifyOtp} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold">
-                        Verify
+                {accountType !== 'hr' && (
+                  <div className="p-2.5 bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1">
+                        <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" /> Optional Email Verification (OTP)
+                      </span>
+                      <button type="button" onClick={sendOtp} className="px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-semibold text-blue-700 dark:text-blue-400">
+                        Send Code
                       </button>
                     </div>
-                  )}
-                  {otpHint && <div className={`text-[11px] font-medium ${otpVerified ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400'}`}>{otpHint}</div>}
-                </div>
+                    {otpSent && (
+                      <div className="flex items-center gap-2">
+                        <input
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value)}
+                          placeholder="6-digit code"
+                          className="flex-1 px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
+                        />
+                        <button type="button" onClick={verifyOtp} className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-semibold">
+                          Verify
+                        </button>
+                      </div>
+                    )}
+                    {otpHint && <div className={`text-[11px] font-medium ${otpVerified ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400'}`}>{otpHint}</div>}
+                  </div>
+                )}
+
+                {accountType === 'hr' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-800/70 rounded-xl border border-slate-200 dark:border-slate-700">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        Employee ID (Optional)
+                      </label>
+                      <input
+                        value={reg.employee_id}
+                        onChange={(e) => setReg({ ...reg, employee_id: e.target.value })}
+                        placeholder="e.g. EMP-HR-101"
+                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 dark:placeholder-slate-400 rounded-lg text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        Department (Optional)
+                      </label>
+                      <select
+                        value={reg.department_id}
+                        onChange={(e) => setReg({ ...reg, department_id: e.target.value })}
+                        className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 dark:text-slate-100 rounded-lg text-xs"
+                      >
+                        <option value="">Human Resources (Default)</option>
+                        {regMeta.departments.map((d) => (
+                          <option key={d.id} value={d.id}>{d.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
 
                 {accountType === 'patient' && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1352,6 +1635,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 ? 'Create Candidate Account'
                 : accountType === 'doctor'
                 ? 'Create Doctor Account'
+                : accountType === 'hr'
+                ? 'Create HR Account'
                 : accountType === 'admin'
                 ? 'Create Admin Account'
                 : accountType === 'department_admin'

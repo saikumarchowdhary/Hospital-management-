@@ -64,14 +64,18 @@ test('Clinical: doctor consult/Rx/lab, nurse vitals, role isolation, unreleased 
     assert.ok(newOrder);
     assert.equal(newOrder.status, 'Ordered');
 
-    // Collect specimen & enter results (Awaiting Review) — must remain hidden from patient
+    // Collect specimen & enter results (Awaiting Review) — result values must remain redacted from patient
     await lab.post(`/api/laboratory/orders/${newOrder.id}/specimen`, { specimen_type: 'Serum' });
     await lab.patch(`/api/laboratory/orders/${newOrder.id}/processing`, {});
     await lab.post(`/api/laboratory/orders/${newOrder.id}/results`, { result_value: '215', abnormal_flag: 'High', notes: 'Borderline elevated' });
 
     const patRecBefore = await pat.get(`/api/clinical/records/${patient.id}`);
     assert.equal(patRecBefore.status, 200);
-    assert.equal(patRecBefore.data.labReports.some((r) => r.id === newOrder.id), false);
+    const pendingRow = patRecBefore.data.labReports.find((r) => r.id === newOrder.id);
+    assert.ok(pendingRow);
+    assert.equal(pendingRow.display_status, 'Pending review');
+    assert.equal(pendingRow.result_value, null);
+    assert.equal(pendingRow.notes, null);
 
     // Release result -> visible to patient
     const release = await lab.post(`/api/laboratory/orders/${newOrder.id}/release`, {});

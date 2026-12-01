@@ -8,10 +8,12 @@ const ALLOWED_MIME = new Set([
   'image/png',
   'image/jpeg',
   'text/plain',
-  'text/csv'
+  'text/csv',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 ]);
 
-const ALLOWED_EXT = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.txt', '.csv']);
+const ALLOWED_EXT = new Set(['.pdf', '.png', '.jpg', '.jpeg', '.txt', '.csv', '.doc', '.docx']);
 
 export function createUploadMiddleware(customDir) {
   const uploadDir = path.resolve(customDir || process.env.HMS_UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
@@ -32,7 +34,7 @@ export function createUploadMiddleware(customDir) {
     fileFilter: (_req, file, cb) => {
       const ext = path.extname(file.originalname || '').toLowerCase();
       if (!ALLOWED_MIME.has(file.mimetype) || !ALLOWED_EXT.has(ext)) {
-        return cb(new Error('Unsupported file type. Allowed: PDF, PNG, JPG, TXT, CSV up to 5MB.'));
+        return cb(new Error('Unsupported file type. Allowed: PDF, PNG, JPG, DOC, DOCX, TXT, CSV up to 5MB.'));
       }
       return cb(null, true);
     }

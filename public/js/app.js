@@ -261,6 +261,12 @@ async function handleSignedInSession() {
 async function bootstrap() {
   initPWA();
   window.addEventListener('medicore:request-error', () => renderErrorLogBanner());
+  window.addEventListener('medicore:session-expired', (ev) => {
+    toast('Session Expired', ev?.detail?.message || 'Your session expired. Please sign in again.', 'danger');
+  });
+  window.addEventListener('medicore:session-expired', (ev) => {
+    toast('Session Expired', ev?.detail?.message || 'Your session expired. Please sign in again.', 'danger');
+  });
 
   onAuthStateChange(async (event, session) => {
     if (event === 'SIGNED_IN') {

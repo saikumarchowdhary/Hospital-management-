@@ -1,6 +1,8 @@
 import {
+  clearAuthSession,
   getAccessToken,
   getRefreshToken,
+  getSession,
   isAccessTokenExpiringSoon,
   recordFirstFailedRequestError,
   refreshAccessToken,
@@ -48,8 +50,8 @@ export const api = {
         headers,
         body: opts.body ? (isForm ? opts.body : JSON.stringify(opts.body)) : undefined
       });
-    } catch (netErr) {
-      const msg = netErr?.message || 'Network request failed';
+    } catch {
+      const msg = 'Server connection error. Unable to reach the server.';
       if (!isPublicAuth && !opts.suppressErrorLog) {
         recordFirstFailedRequestError({
           method,
@@ -74,6 +76,7 @@ export const api = {
       const serverMsg = data.error || `Request failed (${res.status})`;
 
       if (res.status === 401 && !isPublicAuth && !opts._retried) {
+        const hadActiveSession = Boolean(getSession()?.accessToken || getRefreshToken());
         const refreshResult = await refreshAccessToken();
         if (refreshResult.ok) {
           return this.request(path, {
@@ -81,6 +84,14 @@ export const api = {
             _retried: true,
             _initialError: { status: res.status, message: serverMsg }
           });
+        }
+        if (hadActiveSession && refreshResult.status !== 0) {
+          clearAuthSession(true);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('medicore:session-expired', {
+              detail: { message: refreshResult.error || 'Session expired. Please log in again.' }
+            }));
+          }
         }
         if (!opts.suppressErrorLog) {
           recordFirstFailedRequestError({

@@ -13,10 +13,15 @@ import {
   Clock,
   AlertCircle,
   ExternalLink,
-  Printer
+  Printer,
+  Tag,
+  RefreshCw,
+  Sliders,
+  RotateCcw,
+  Receipt
 } from 'lucide-react';
 import { apiRequest } from '../lib/api';
-import { downloadPaymentReceiptPdf } from '../lib/pdfGenerators';
+import { downloadAccountStatementPdf, downloadPaymentReceiptPdf } from '../lib/pdfGenerators';
 
 interface Props {
   userRole: string;
@@ -131,6 +136,24 @@ export const BillingInsurancePanel: React.FC<Props> = ({
   const [submittingUpi, setSubmittingUpi] = useState(false);
   const [processingRazorpay, setProcessingRazorpay] = useState(false);
   const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const [promoInput, setPromoInput] = useState('');
+  const [applyingPromo, setApplyingPromo] = useState(false);
+
+  // Finance Controls state (Refunds, Promos, Reconciliation, Income/Expense, Adjustments, Cashier Shift)
+  const canManageFinance = ['admin', 'accountant', 'receptionist'].includes(userRole) && !adminPaymentsOnly;
+  const [financeTab, setFinanceTab] = useState<'promos' | 'reconcile' | 'statement' | 'adjustments' | 'cashier'>('promos');
+  const [refundBill, setRefundBill] = useState<any | null>(null);
+  const [refundForm, setRefundForm] = useState({ amount: '', reason: '' });
+  const [submittingRefund, setSubmittingRefund] = useState(false);
+  const [promoCodes, setPromoCodes] = useState<any[]>([]);
+  const [newPromo, setNewPromo] = useState({ code: '', description: '', discount_type: 'percent', discount_value: '10', min_bill_amount: '0' });
+  const [reconciliations, setReconciliations] = useState<any[]>([]);
+  const [incomeStatement, setIncomeStatement] = useState<any>(null);
+  const [adjustments, setAdjustments] = useState<any[]>([]);
+  const [adjForm, setAdjForm] = useState({ invoice_id: '', adjustment_type: 'Write-off', amount: '', reason: '' });
+  const [cashierData, setCashierData] = useState<{ closings: any[]; todayCollected: number }>({ closings: [], todayCollected: 0 });
+  const [cashierForm, setCashierForm] = useState({ shift_date: new Date().toISOString().slice(0, 10), actual_cash: '', notes: '' });
+
   const [printInvoiceTarget, setPrintInvoiceTarget] = useState<{
     kind: 'bill' | 'invoice';
     ref: string;
@@ -174,8 +197,20 @@ export const BillingInsurancePanel: React.FC<Props> = ({
         const invRes = await apiRequest('/api/billing/invoices').catch(() => ({ invoices: [] }));
         setInvoices(invRes.invoices || []);
         if (['admin', 'accountant', 'receptionist'].includes(userRole)) {
-          const ledRes = await apiRequest('/api/billing/ledger').catch(() => null);
+          const [ledRes, promoRes, recRes, stmtRes, adjRes, cashRes] = await Promise.all([
+            apiRequest('/api/billing/ledger').catch(() => null),
+            apiRequest('/api/billing/promo-codes').catch(() => ({ promoCodes: [] })),
+            apiRequest('/api/billing/reconciliations').catch(() => ({ reconciliations: [] })),
+            apiRequest('/api/billing/statements/income-expense').catch(() => null),
+            apiRequest('/api/billing/adjustments').catch(() => ({ adjustments: [] })),
+            apiRequest('/api/billing/cashier-reconciliation').catch(() => ({ closings: [], todayCollected: 0 })),
+          ]);
           setLedger(ledRes);
+          setPromoCodes(promoRes.promoCodes || []);
+          setReconciliations(recRes.reconciliations || []);
+          setIncomeStatement(stmtRes);
+          setAdjustments(adjRes.adjustments || []);
+          setCashierData(cashRes);
         }
         if (['admin', 'accountant', 'case_manager'].includes(userRole)) {
           const insRes = await apiRequest('/api/insurance/overview').catch(() => ({ policies: [], cases: [] }));
@@ -209,6 +244,7 @@ export const BillingInsurancePanel: React.FC<Props> = ({
   const openPayModal = async (bill: any) => {
     setPayModalBill(bill);
     setTxnInput(bill.transaction_id || '');
+    setPromoInput(bill.promo_code || '');
     const amountStr = Number(bill.amount || 0).toFixed(2);
     const uri = `upi://pay?pa=${encodeURIComponent(billingConfig.upiId || 'carelinehms@upi')}&pn=${encodeURIComponent(billingConfig.hospitalName || 'CareLine HMS')}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(bill.payment_ref)}`;
     setUpiUri(uri);
@@ -217,6 +253,118 @@ export const BillingInsurancePanel: React.FC<Props> = ({
       setUpiQrDataUrl(dataUrl);
     } catch {
       setUpiQrDataUrl('');
+    }
+  };
+
+  const handleApplyPromo = async () => {
+    if (!payModalBill || !promoInput.trim()) return;
+    setApplyingPromo(true);
+    try {
+      const res = await apiRequest<{ bill: any; discountAmount: number }>(`/api/billing/bills/${payModalBill.id}/apply-promo`, {
+        method: 'POST',
+        body: { code: promoInput.trim() },
+      });
+      if (res.bill) {
+        await openPayModal(res.bill);
+      }
+      onNotify(`Promo applied: saved ₹${Number(res.discountAmount || 0).toFixed(2)}.`, 'success');
+      loadFinance();
+    } catch (err: any) {
+      onNotify(err.message || 'Could not apply promo code.', 'error');
+    } finally {
+      setApplyingPromo(false);
+    }
+  };
+
+  const handleProcessRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!refundBill) return;
+    setSubmittingRefund(true);
+    try {
+      await apiRequest('/api/billing/refunds', {
+        method: 'POST',
+        body: {
+          bill_id: refundBill.id,
+          amount: refundForm.amount ? Number(refundForm.amount) : Number(refundBill.amount),
+          reason: refundForm.reason.trim() || 'Billing refund',
+        },
+      });
+      onNotify(`Refund processed for ${refundBill.payment_ref}.`, 'success');
+      setRefundBill(null);
+      setRefundForm({ amount: '', reason: '' });
+      loadFinance();
+    } catch (err: any) {
+      onNotify(err.message || 'Failed processing refund.', 'error');
+    } finally {
+      setSubmittingRefund(false);
+    }
+  };
+
+  const handleCreatePromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiRequest('/api/billing/promo-codes', {
+        method: 'POST',
+        body: {
+          ...newPromo,
+          discount_value: Number(newPromo.discount_value),
+          min_bill_amount: Number(newPromo.min_bill_amount || 0),
+        },
+      });
+      onNotify(`Promo code ${newPromo.code.toUpperCase()} created.`, 'success');
+      setNewPromo({ code: '', description: '', discount_type: 'percent', discount_value: '10', min_bill_amount: '0' });
+      loadFinance();
+    } catch (err: any) {
+      onNotify(err.message || 'Could not create promo code.', 'error');
+    }
+  };
+
+  const handleRunReconciliation = async () => {
+    try {
+      const res = await apiRequest<{ reconciliation: any }>('/api/billing/reconcile', { method: 'POST', body: {} });
+      onNotify(`Reconciliation ${res.reconciliation?.reconciliation_ref}: ${res.reconciliation?.mismatches_found || 0} discrepancy(s).`, 'success');
+      loadFinance();
+    } catch (err: any) {
+      onNotify(err.message || 'Reconciliation failed.', 'error');
+    }
+  };
+
+  const handleCreateAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiRequest('/api/billing/adjustments', {
+        method: 'POST',
+        body: {
+          invoice_id: adjForm.invoice_id ? Number(adjForm.invoice_id) : null,
+          adjustment_type: adjForm.adjustment_type,
+          amount: Number(adjForm.amount),
+          reason: adjForm.reason.trim(),
+        },
+      });
+      onNotify('Financial adjustment recorded & audited.', 'success');
+      setAdjForm({ invoice_id: '', adjustment_type: 'Write-off', amount: '', reason: '' });
+      loadFinance();
+    } catch (err: any) {
+      onNotify(err.message || 'Could not save adjustment.', 'error');
+    }
+  };
+
+  const handleCloseCashierShift = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiRequest<{ reconciliation: any }>('/api/billing/cashier-reconciliation', {
+        method: 'POST',
+        body: {
+          shift_date: cashierForm.shift_date,
+          actual_cash: Number(cashierForm.actual_cash),
+          notes: cashierForm.notes.trim(),
+        },
+      });
+      onNotify(`Shift ${res.reconciliation?.shift_ref} closed (${res.reconciliation?.status}).`, 'success');
+      setCashierForm({ shift_date: new Date().toISOString().slice(0, 10), actual_cash: '', notes: '' });
+      loadFinance();
+    } catch (err: any) {
+      onNotify(err.message || 'Shift closing failed.', 'error');
     }
   };
 
@@ -418,6 +566,21 @@ export const BillingInsurancePanel: React.FC<Props> = ({
             </p>
           </div>
           <div className="no-print flex items-center gap-2 flex-wrap shrink-0">
+            <button
+              type="button"
+              onClick={() =>
+                downloadAccountStatementPdf(
+                  displayedBills,
+                  userRole === 'patient' ? (displayedBills[0]?.patient_name || 'Patient Account') : 'Hospital Consolidated Accounts',
+                  billingConfig
+                )
+              }
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl text-xs font-semibold shadow-xs"
+              title="Download Branded Account Statement PDF"
+            >
+              <Download className="w-4 h-4 text-emerald-400" />
+              <span>Statement PDF</span>
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
@@ -641,14 +804,29 @@ export const BillingInsurancePanel: React.FC<Props> = ({
                             </>
                           )}
                           {status === 'paid' && (
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadReceipt(bill)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white rounded-lg text-xs font-semibold"
-                            >
-                              <Download className="w-3.5 h-3.5" />
-                              <span>Download Receipt</span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadReceipt(bill)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 dark:hover:bg-slate-600 text-white rounded-lg text-xs font-semibold"
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                                <span>Download Receipt</span>
+                              </button>
+                              {canManageFinance && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRefundBill(bill);
+                                    setRefundForm({ amount: String(bill.amount || ''), reason: '' });
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 text-rose-700 dark:text-rose-300 rounded-lg text-xs font-semibold"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                  <span>Refund</span>
+                                </button>
+                              )}
+                            </>
                           )}
                         </div>
                       </td>
@@ -754,6 +932,175 @@ export const BillingInsurancePanel: React.FC<Props> = ({
               </div>
             </div>
           )}
+          {canManageFinance && (
+            <div className="no-print bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+              <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Sliders className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100">Accounting, Reconciliation &amp; Controls</h3>
+                </div>
+                <div className="flex flex-wrap gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                  {[
+                    { id: 'promos', label: 'Promo Codes' },
+                    { id: 'reconcile', label: 'Reconciliation' },
+                    { id: 'statement', label: 'Income / Expense' },
+                    { id: 'adjustments', label: 'Adjustments' },
+                    { id: 'cashier', label: 'Cashier Closing' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setFinanceTab(tab.id as any)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        financeTab === tab.id ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="p-5 text-xs space-y-4">
+                {financeTab === 'promos' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    <form onSubmit={handleCreatePromo} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 space-y-2.5">
+                      <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5 text-blue-600" /> Create Promo Code
+                      </div>
+                      <input required placeholder="Code (e.g., HEALTH15)" value={newPromo.code} onChange={(e) => setNewPromo({ ...newPromo, code: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg uppercase font-mono" />
+                      <input placeholder="Description" value={newPromo.description} onChange={(e) => setNewPromo({ ...newPromo, description: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" />
+                      <div className="grid grid-cols-2 gap-2">
+                        <select value={newPromo.discount_type} onChange={(e) => setNewPromo({ ...newPromo, discount_type: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                          <option value="percent">Percent (%)</option>
+                          <option value="flat">Flat (₹)</option>
+                        </select>
+                        <input required type="number" min="1" step="0.01" placeholder="Value" value={newPromo.discount_value} onChange={(e) => setNewPromo({ ...newPromo, discount_value: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-mono" />
+                      </div>
+                      <button type="submit" className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold">Save Promo Code</button>
+                    </form>
+                    <div className="lg:col-span-2 space-y-2">
+                      {promoCodes.length === 0 ? <p className="text-slate-400">No promo codes created yet.</p> : promoCodes.map((pc: any) => (
+                        <div key={pc.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between">
+                          <div>
+                            <span className="font-mono font-bold text-blue-600 dark:text-blue-400">{pc.code}</span>
+                            <span className="ml-2 text-slate-600 dark:text-slate-300">{pc.discount_type === 'percent' ? `${pc.discount_value}% off` : `₹${pc.discount_value} flat`}</span>
+                            {pc.description && <div className="text-[11px] text-slate-400">{pc.description}</div>}
+                          </div>
+                          <span className="font-mono text-slate-500">Uses: {pc.used_count || 0}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {financeTab === 'reconcile' && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <p className="text-slate-600 dark:text-slate-300">Verify ledger totals against paid bills and detect late-payment hold conflicts.</p>
+                      <button type="button" onClick={handleRunReconciliation} className="px-4 py-2 bg-slate-900 dark:bg-blue-600 text-white rounded-xl font-semibold inline-flex items-center gap-1.5">
+                        <RefreshCw className="w-3.5 h-3.5" /> Run Reconciliation Now
+                      </button>
+                    </div>
+                    <div className="space-y-2">
+                      {reconciliations.map((rec: any) => (
+                        <div key={rec.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-mono font-bold text-blue-600">{rec.reconciliation_ref}</span> · <span>{rec.notes}</span>
+                          </div>
+                          <span className="font-mono text-slate-500">Checked: {rec.bills_checked} · Discrepancies: {rec.mismatches_found}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {financeTab === 'statement' && incomeStatement && (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+                        <div className="text-emerald-700 dark:text-emerald-300 font-semibold">Gross Collections</div>
+                        <div className="text-lg font-mono font-bold text-emerald-800 dark:text-emerald-200">₹{Number(incomeStatement.totalIncome || 0).toFixed(2)}</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800">
+                        <div className="text-rose-700 dark:text-rose-300 font-semibold">Refunds Issued</div>
+                        <div className="text-lg font-mono font-bold text-rose-800 dark:text-rose-200">₹{Number(incomeStatement.totalRefunds || 0).toFixed(2)}</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
+                        <div className="text-amber-700 dark:text-amber-300 font-semibold">Operating Expenses</div>
+                        <div className="text-lg font-mono font-bold text-amber-800 dark:text-amber-200">₹{Number(incomeStatement.totalExpenses || 0).toFixed(2)}</div>
+                      </div>
+                      <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                        <div className="text-blue-700 dark:text-blue-300 font-semibold">Net Position</div>
+                        <div className="text-lg font-mono font-bold text-blue-800 dark:text-blue-200">₹{Number(incomeStatement.netPosition || 0).toFixed(2)}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {financeTab === 'adjustments' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    <form onSubmit={handleCreateAdjustment} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 space-y-2.5">
+                      <div className="font-bold text-slate-900 dark:text-slate-100">Record Financial Adjustment</div>
+                      <select value={adjForm.invoice_id} onChange={(e) => setAdjForm({ ...adjForm, invoice_id: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                        <option value="">General Ledger (Optional Invoice)</option>
+                        {invoices.map((inv) => <option key={inv.id} value={inv.id}>{inv.invoice_number} — {inv.patient_name}</option>)}
+                      </select>
+                      <div className="grid grid-cols-2 gap-2">
+                        <select value={adjForm.adjustment_type} onChange={(e) => setAdjForm({ ...adjForm, adjustment_type: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg">
+                          <option value="Write-off">Write-off</option>
+                          <option value="Credit Note">Credit Note</option>
+                          <option value="Correction">Correction</option>
+                        </select>
+                        <input required type="number" step="0.01" placeholder="Amount (- for credit)" value={adjForm.amount} onChange={(e) => setAdjForm({ ...adjForm, amount: e.target.value })} className="px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-mono" />
+                      </div>
+                      <input required minLength={4} placeholder="Mandatory audit reason *" value={adjForm.reason} onChange={(e) => setAdjForm({ ...adjForm, reason: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" />
+                      <button type="submit" className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold">Post Adjustment</button>
+                    </form>
+                    <div className="lg:col-span-2 space-y-2">
+                      {adjustments.length === 0 ? <p className="text-slate-400">No financial adjustments recorded.</p> : adjustments.map((a: any) => (
+                        <div key={a.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between">
+                          <div>
+                            <span className="font-mono font-bold text-blue-600">{a.adjustment_ref}</span> · <strong>{a.adjustment_type}</strong>
+                            <div className="text-slate-600 dark:text-slate-300">{a.reason}</div>
+                          </div>
+                          <span className="font-mono font-bold">₹{Number(a.amount).toFixed(2)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {financeTab === 'cashier' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                    <form onSubmit={handleCloseCashierShift} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 space-y-2.5">
+                      <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                        <Receipt className="w-3.5 h-3.5 text-emerald-600" /> Cashier Shift Closing
+                      </div>
+                      <div className="text-[11px] text-slate-500">System collected today: <strong>₹{Number(cashierData.todayCollected || 0).toFixed(2)}</strong></div>
+                      <input type="date" value={cashierForm.shift_date} onChange={(e) => setCashierForm({ ...cashierForm, shift_date: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" />
+                      <input required type="number" min="0" step="0.01" placeholder="Actual Cash Drawer Count *" value={cashierForm.actual_cash} onChange={(e) => setCashierForm({ ...cashierForm, actual_cash: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg font-mono" />
+                      <input placeholder="Shift notes" value={cashierForm.notes} onChange={(e) => setCashierForm({ ...cashierForm, notes: e.target.value })} className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg" />
+                      <button type="submit" className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold">Close Shift</button>
+                    </form>
+                    <div className="lg:col-span-2 space-y-2">
+                      {cashierData.closings.length === 0 ? <p className="text-slate-400">No shift closings logged yet.</p> : cashierData.closings.map((cl: any) => (
+                        <div key={cl.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 flex items-center justify-between">
+                          <div>
+                            <span className="font-mono font-bold text-blue-600">{cl.shift_ref}</span> · <span>{cl.shift_date}</span>
+                            <div className="text-[11px] text-slate-500">Expected ₹{Number(cl.expected_cash).toFixed(2)} vs Actual ₹{Number(cl.actual_cash).toFixed(2)}</div>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded font-semibold ${cl.status === 'Balanced' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                            {cl.status} (Var ₹{Number(cl.variance).toFixed(2)})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -855,6 +1202,11 @@ export const BillingInsurancePanel: React.FC<Props> = ({
               )}
               <div className="space-y-1">
                 <div className="text-2xl font-bold font-mono text-slate-900 dark:text-slate-100">₹{Number(payModalBill.amount || 0).toFixed(2)}</div>
+                {payModalBill.promo_code && (
+                  <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    Promo {payModalBill.promo_code} applied (−₹{Number(payModalBill.discount_amount || 0).toFixed(2)})
+                  </div>
+                )}
                 <div className="font-bold text-sm text-blue-700 dark:text-blue-400">{billingConfig.hospitalName}</div>
                 <div className="text-slate-600 dark:text-slate-300">{payModalBill.bill_type?.toUpperCase()} · {payModalBill.description}</div>
                 <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">UPI ID: {billingConfig.upiId}</div>
@@ -869,6 +1221,25 @@ export const BillingInsurancePanel: React.FC<Props> = ({
                 </a>
               )}
             </div>
+
+            {!payModalBill.promo_code && (
+              <div className="flex items-center gap-2">
+                <input
+                  placeholder="Promo / Discount Code"
+                  value={promoInput}
+                  onChange={(e) => setPromoInput(e.target.value)}
+                  className="flex-1 px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl uppercase font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={applyingPromo || !promoInput.trim()}
+                  onClick={handleApplyPromo}
+                  className="px-3.5 py-2 bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl font-semibold"
+                >
+                  {applyingPromo ? 'Applying...' : 'Apply'}
+                </button>
+              </div>
+            )}
 
             <form onSubmit={handleSubmitUpi} className="space-y-3">
               <div>
@@ -909,6 +1280,50 @@ export const BillingInsurancePanel: React.FC<Props> = ({
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* PROCESS REFUND MODAL */}
+      {refundBill && (
+        <div className="fixed inset-0 bg-slate-900/50 dark:bg-slate-950/80 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
+          <form onSubmit={handleProcessRefund} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 text-xs shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+              <div>
+                <h3 className="font-bold text-base text-slate-900 dark:text-slate-100">Issue Billing Refund</h3>
+                <p className="font-mono text-slate-500">{refundBill.payment_ref} · {refundBill.patient_name}</p>
+              </div>
+              <button type="button" onClick={() => setRefundBill(null)} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5" /></button>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Refund Amount (Max ₹{Number(refundBill.amount).toFixed(2)})</label>
+              <input
+                required
+                type="number"
+                min="1"
+                max={Number(refundBill.amount)}
+                step="0.01"
+                value={refundForm.amount}
+                onChange={(e) => setRefundForm({ ...refundForm, amount: e.target.value })}
+                className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl font-mono"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Refund Reason *</label>
+              <input
+                required
+                placeholder="e.g., Duplicate payment or cancelled consultation"
+                value={refundForm.reason}
+                onChange={(e) => setRefundForm({ ...refundForm, reason: e.target.value })}
+                className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 dark:text-slate-100 rounded-xl"
+              />
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button type="button" onClick={() => setRefundBill(null)} className="flex-1 py-2.5 bg-slate-100 dark:bg-slate-800 rounded-xl font-semibold">Cancel</button>
+              <button type="submit" disabled={submittingRefund} className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-semibold">
+                {submittingRefund ? 'Processing...' : 'Confirm Refund'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

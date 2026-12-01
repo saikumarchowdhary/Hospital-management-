@@ -19,14 +19,15 @@ interface Props {
   onNotify: (msg: string, tone?: 'success' | 'error') => void;
   refreshSignal: number;
   onDataChanged: () => void;
-  initialSubTab?: 'doctors' | 'staff' | 'directory' | 'login_activity';
+  initialSubTab?: 'doctors' | 'staff' | 'hr' | 'directory' | 'login_activity';
 }
 
 export const AdminSignupsPanel: React.FC<Props> = ({ onNotify, refreshSignal, onDataChanged, initialSubTab }) => {
-  const [subTab, setSubTab] = useState<'doctors' | 'staff' | 'directory' | 'login_activity'>(initialSubTab || 'doctors');
+  const [subTab, setSubTab] = useState<'doctors' | 'staff' | 'hr' | 'directory' | 'login_activity'>(initialSubTab || 'doctors');
   const [requests, setRequests] = useState<any[]>([]);
   const [pendingDoctorsCount, setPendingDoctorsCount] = useState(0);
   const [pendingStaffCount, setPendingStaffCount] = useState(0);
+  const [pendingHrCount, setPendingHrCount] = useState(0);
   const [members, setMembers] = useState<any[]>([]);
   const [loginEvents, setLoginEvents] = useState<any[]>([]);
   const [overview, setOverview] = useState<any>({ roles: [], departments: [], branches: [], specialties: [] });
@@ -98,13 +99,15 @@ export const AdminSignupsPanel: React.FC<Props> = ({ onNotify, refreshSignal, on
       setRequests(reqRes.requests || []);
       setPendingDoctorsCount(reqRes.pendingDoctorsCount || 0);
       setPendingStaffCount(reqRes.pendingStaffCount || 0);
+      setPendingHrCount(reqRes.pendingHrCount || 0);
       setMembers(memRes.members || []);
       setOverview(ovRes || { roles: [], departments: [], branches: [], specialties: [] });
       setLoginEvents(actRes.events || []);
-      if (!initialSubTab && (reqRes.pendingDoctorsCount || 0) === 0 && (reqRes.pendingStaffCount || 0) > 0 && subTab === 'doctors') {
+      if (!initialSubTab && (reqRes.pendingDoctorsCount || 0) === 0 && (reqRes.pendingHrCount || 0) > 0 && subTab === 'doctors') {
+        setSubTab('hr');
+      } else if (!initialSubTab && (reqRes.pendingDoctorsCount || 0) === 0 && (reqRes.pendingStaffCount || 0) > 0 && subTab === 'doctors') {
         setSubTab('staff');
-      }
-      if (!initialSubTab && (reqRes.pendingDoctorsCount || 0) === 0 && (reqRes.pendingStaffCount || 0) === 0 && subTab === 'doctors') {
+      } else if (!initialSubTab && (reqRes.pendingDoctorsCount || 0) === 0 && (reqRes.pendingStaffCount || 0) === 0 && (reqRes.pendingHrCount || 0) === 0 && subTab === 'doctors') {
         setSubTab('directory');
       }
     } catch (err: any) {
@@ -117,7 +120,8 @@ export const AdminSignupsPanel: React.FC<Props> = ({ onNotify, refreshSignal, on
   }, [refreshSignal]);
 
   const doctorQueue = useMemo(() => requests.filter((r) => r.requested_role === 'doctor'), [requests]);
-  const staffQueue = useMemo(() => requests.filter((r) => r.requested_role !== 'doctor'), [requests]);
+  const hrQueue = useMemo(() => requests.filter((r) => r.requested_role === 'hr'), [requests]);
+  const staffQueue = useMemo(() => requests.filter((r) => r.requested_role !== 'doctor' && r.requested_role !== 'hr'), [requests]);
 
   const filteredMembers = useMemo(() => {
     return members.filter((m) => {
@@ -486,6 +490,9 @@ export const AdminSignupsPanel: React.FC<Props> = ({ onNotify, refreshSignal, on
         <button onClick={() => setSubTab('staff')} className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${subTab === 'staff' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
           Staff Approvals ({pendingStaffCount} pending)
         </button>
+        <button onClick={() => setSubTab('hr')} className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${subTab === 'hr' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
+          Pending HR Approvals ({pendingHrCount})
+        </button>
         <button onClick={() => setSubTab('directory')} className={`px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${subTab === 'directory' ? 'bg-blue-600 text-white' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'}`}>
           All Users & Staff ({members.length})
         </button>
@@ -496,6 +503,7 @@ export const AdminSignupsPanel: React.FC<Props> = ({ onNotify, refreshSignal, on
 
       {subTab === 'doctors' && renderQueue(doctorQueue, true)}
       {subTab === 'staff' && renderQueue(staffQueue, false)}
+      {subTab === 'hr' && renderQueue(hrQueue, false)}
 
       {subTab === 'directory' && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs space-y-4">

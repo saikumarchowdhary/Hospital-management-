@@ -18,6 +18,15 @@ export function errorHandler(err, _req, res, _next) {
   if (err && err.message && err.message.startsWith('Unsupported file type')) {
     return res.status(400).json({ error: err.message });
   }
+  const isDbError = Boolean(
+    err &&
+      (String(err.code || '').startsWith('SQLITE') ||
+        /sqlite|database (is )?(locked|corrupt|malformed|closed|disk|connection)/i.test(String(err.message || '')))
+  );
+  if (isDbError) {
+    console.error('[MediCore DB Error]', err.code || '', err.message);
+    return res.status(503).json({ error: 'Database connection error. Please try again.' });
+  }
   const status = err.status || 500;
   const message = status < 500 ? err.message : 'An internal server error occurred.';
   if (status >= 500) {

@@ -7,7 +7,8 @@ import { AppError, asyncHandler } from '../middleware/errors.js';
 import { canAccessClinicalRecord, requireRole } from '../middleware/roles.js';
 import { resolveSafeUploadPath } from '../middleware/uploads.js';
 import { isStrongPassword, validateRequest } from '../middleware/validation.js';
-import { logAudit } from '../services/audit.js';
+import { archiveOldAuditLogs, getAuditArchiveStats, getConfiguredAuditRetentionDays, logAudit } from '../services/audit.js';
+import { normalizePhone } from '../services/phone.js';
 import { getAdminDashboardStats } from '../services/reports.js';
 import { hydratePrescriptionRow } from './clinical_extras.js';
 import { registerAdminMembersRoutes } from './admin_members.js';
@@ -80,6 +81,16 @@ export function createAdminRouter(db, authenticate, uploadDir, broker = null, up
     res.sendFile(safePath);
   }));
 
+  router.get('/equipment', requireRole('admin', 'department_admin', 'nurse', 'doctor', 'housekeeping_supervisor', 'lab_staff'), asyncHandler(async (_req, res) => {
+    const equipment = db.all(
+      `SELECT me.*, d.name as department_name
+       FROM medical_equipment me
+       LEFT JOIN departments d ON d.id = me.department_id
+       ORDER BY me.id DESC`
+    );
+    res.json({ equipment });
+  }));
+
   router.use(requireRole('admin'));
   registerAdminMembersRoutes(router, db, broker, upload);
   registerAdminSignupsRoutes(router, db, broker);
@@ -118,7 +129,8 @@ export function createAdminRouter(db, authenticate, uploadDir, broker = null, up
     );
     const stats = getAdminDashboardStats(db);
     const categories = db.all('SELECT category_id, name, description FROM category ORDER BY category_id ASC');
-    res.json({ users, roles, permissions, rolePermissions, departments, specialties, branches, settings, auditLogs, stats, categories });
+    const auditArchiveStats = getAuditArchiveStats(db);
+    res.json({ users, roles, permissions, rolePermissions, departments, specialties, branches, settings, auditLogs, auditArchiveStats, stats, categories });
   }));
 
   router.get('/audit-logs', asyncHandler(async (req, res) => {
@@ -144,6 +156,42 @@ export function createAdminRouter(db, authenticate, uploadDir, broker = null, up
       [...params, maxLimit]
     );
     res.json({ logs });
+  }));
+
+  router.get('/audit-logs/archive-stats', asyncHandler(async (req, res) => {
+    const retentionDays = req.query.retention_days ? Number(req.query.retention_days) : undefined;
+    const stats = getAuditArchiveStats(db, retentionDays);
+    const archivedLogs = db.all(
+      `SELECT aal.*, u.full_name as actor_name, u.user_code as actor_code
+       FROM archived_audit_logs aal
+       LEFT JOIN users u ON u.id = aal.actor_user_id
+       ORDER BY aal.archived_at DESC, aal.id DESC
+       LIMIT 50`
+    );
+    res.json({ stats, archivedLogs });
+  }));
+
+  router.post('/audit-logs/archive', asyncHandler(async (req, res) => {
+    const hasExplicitDays = req.body?.retention_days !== undefined && req.body?.retention_days !== null && req.body?.retention_days !== '';
+    const retentionDays = hasExplicitDays ? Number(req.body.retention_days) : getConfiguredAuditRetentionDays(db);
+    if (!Number.isFinite(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
+      throw new AppError(400, 'Retention days must be between 1 and 3650.');
+    }
+    const mode = req.body?.mode === 'purge' ? 'purge' : 'archive';
+    const result = archiveOldAuditLogs(db, {
+      retentionDays,
+      actorUserId: req.user.id,
+      actorRole: 'admin',
+      mode,
+      broker,
+      ip: req.ip,
+    });
+    const stats = getAuditArchiveStats(db, result.retentionDays);
+    const message =
+      result.deletedCount > 0
+        ? `Deleted ${result.deletedCount} audit log record(s) older than ${result.retentionDays} days${mode === 'archive' ? ` (${result.archivedCount} archived)` : ''}.`
+        : `0 records deleted — no audit logs older than ${result.retentionDays} days were found.`;
+    res.json({ ...result, stats, message });
   }));
 
   router.get('/login-activity', asyncHandler(async (_req, res) => {
@@ -223,7 +271,7 @@ export function createAdminRouter(db, authenticate, uploadDir, broker = null, up
     '/users',
     [
       body('full_name').trim().notEmpty(),
-      body('email').isEmail().normalizeEmail(),
+      body('email').trim().isEmail().toLowerCase(),
       body('role_id').isInt(),
       body('password').custom(isStrongPassword).withMessage('Password must be 8+ chars with a number.')
     ],
@@ -254,9 +302,10 @@ export function createAdminRouter(db, authenticate, uploadDir, broker = null, up
       const uCode = `${role.code.slice(0, 3).toUpperCase()}-${String(Date.now()).slice(-4)}${crypto.randomInt(10, 99)}`;
       const uid = db.transaction(() => {
         const deptIdNum = department_id ? Number(department_id) : null;
+        const normPhone = normalizePhone(phone);
         const uInfo = db.run(
-          'INSERT INTO users (user_code, email, password_hash, full_name, phone, role_id, branch_id, department_id, account_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'Active\')',
-          [uCode, email, hash, full_name, phone, role.id, Number(branch_id), deptIdNum]
+          'INSERT INTO users (user_code, email, password_hash, full_name, phone, phone_normalized, role_id, branch_id, department_id, is_active, account_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, \'Active\')',
+          [uCode, email, hash, full_name.trim(), phone, normPhone || null, role.id, Number(branch_id), deptIdNum]
         );
         if (role.code === 'patient') {
           const rows = db.all("SELECT patient_code FROM patient_profiles WHERE patient_code LIKE 'PT-%'");
@@ -736,6 +785,62 @@ export function createAdminRouter(db, authenticate, uploadDir, broker = null, up
     };
 
     res.json({ payments, summary });
+  }));
+
+  router.post('/equipment', asyncHandler(async (req, res) => {
+    const { asset_code, name, category = 'Diagnostic', department_id = null, location = 'Main Building', status = 'Operational', last_service_date = null, next_service_date = null, notes = '' } = req.body;
+    if (!asset_code || !name) throw new AppError(400, 'Asset code and equipment name are required.');
+    const codeClean = String(asset_code).trim().toUpperCase();
+    if (db.get('SELECT id FROM medical_equipment WHERE upper(asset_code) = ?', [codeClean])) {
+      throw new AppError(409, 'Asset code already exists.');
+    }
+    const info = db.run(
+      `INSERT INTO medical_equipment (asset_code, name, category, department_id, location, status, last_service_date, next_service_date, notes, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [codeClean, String(name).trim(), category, department_id ? Number(department_id) : null, location, status, last_service_date || null, next_service_date || null, notes, req.user.id]
+    );
+    logAudit(db, { actorUserId: req.user.id, actorRole: 'admin', action: 'admin.equipment_created', entityType: 'medical_equipment', entityId: info.lastInsertRowid });
+    res.status(201).json({ equipment: db.get('SELECT * FROM medical_equipment WHERE id = ?', [info.lastInsertRowid]) });
+  }));
+
+  router.patch('/equipment/:id', asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    const existing = db.get('SELECT * FROM medical_equipment WHERE id = ?', [id]);
+    if (!existing) throw new AppError(404, 'Equipment item not found.');
+    const { name, category, department_id, location, status, last_service_date, next_service_date, notes } = req.body;
+    db.run(
+      `UPDATE medical_equipment SET
+         name = COALESCE(?, name),
+         category = COALESCE(?, category),
+         department_id = ?,
+         location = COALESCE(?, location),
+         status = COALESCE(?, status),
+         last_service_date = COALESCE(?, last_service_date),
+         next_service_date = COALESCE(?, next_service_date),
+         notes = COALESCE(?, notes),
+         updated_at = datetime('now')
+       WHERE id = ?`,
+      [
+        name ? String(name).trim() : null,
+        category || null,
+        department_id !== undefined ? (department_id ? Number(department_id) : null) : existing.department_id,
+        location || null,
+        status || null,
+        last_service_date ?? null,
+        next_service_date ?? null,
+        notes ?? null,
+        id
+      ]
+    );
+    logAudit(db, { actorUserId: req.user.id, actorRole: 'admin', action: 'admin.equipment_updated', entityType: 'medical_equipment', entityId: id });
+    res.json({ equipment: db.get('SELECT * FROM medical_equipment WHERE id = ?', [id]) });
+  }));
+
+  router.delete('/equipment/:id', asyncHandler(async (req, res) => {
+    const id = Number(req.params.id);
+    db.run('DELETE FROM medical_equipment WHERE id = ?', [id]);
+    logAudit(db, { actorUserId: req.user.id, actorRole: 'admin', action: 'admin.equipment_deleted', entityType: 'medical_equipment', entityId: id });
+    res.json({ ok: true });
   }));
 
   return router;

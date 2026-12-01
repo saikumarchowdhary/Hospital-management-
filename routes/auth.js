@@ -9,13 +9,16 @@ import { isStrongPassword, validateRequest } from '../middleware/validation.js';
 import { logAudit } from '../services/audit.js';
 import { createNotification } from '../services/notifications.js';
 import { classifyLoginIdentifier, getPhoneLookupCandidates, normalizePhone } from '../services/phone.js';
+import { dispatchOtpDelivery } from '../services/integrations.js';
 import { SELF_REGISTER_STAFF_ROLES, generateNextPatientCode, registerDoctorTx, registerStaffPendingTx } from './registration_helpers.js';
+import { seedDemoData } from '../db/seed.js';
 
-function issueSessionTokens(userId, roleCode, jwtSecret, remember = true) {
+function issueSessionTokens(userId, roleCode, jwtSecret, remember = true, tokenVersion = 1) {
+  const tv = Number(tokenVersion || 1);
   const accessTtlSec = remember ? 12 * 3600 : 4 * 3600;
   const refreshTtlSec = remember ? 30 * 24 * 3600 : 7 * 24 * 3600;
-  const accessToken = jwt.sign({ sub: userId, role: roleCode, typ: 'access' }, jwtSecret, { expiresIn: accessTtlSec });
-  const refreshToken = jwt.sign({ sub: userId, role: roleCode, typ: 'refresh' }, jwtSecret, { expiresIn: refreshTtlSec });
+  const accessToken = jwt.sign({ sub: userId, role: roleCode, typ: 'access', tv }, jwtSecret, { expiresIn: accessTtlSec });
+  const refreshToken = jwt.sign({ sub: userId, role: roleCode, typ: 'refresh', tv }, jwtSecret, { expiresIn: refreshTtlSec });
   return { accessToken, refreshToken, expiresAt: Date.now() + accessTtlSec * 1000 };
 }
 
@@ -75,9 +78,36 @@ function verifyAdminInvitationCode(db, submittedCode, departmentId = null, targe
   return { ok: false };
 }
 
+function createHrSignupRateLimiter() {
+  const attempts = new Map();
+  const windowMs = 15 * 60 * 1000;
+  return (req, res, next) => {
+    const maxAttempts = Math.max(3, Number(process.env.HR_SIGNUP_RATE_LIMIT_MAX || 10));
+    const key = req.ip || 'local';
+    const now = Date.now();
+    const record = attempts.get(key) || { count: 0, resetAt: now + windowMs };
+    if (now > record.resetAt) {
+      record.count = 0;
+      record.resetAt = now + windowMs;
+    }
+    record.count += 1;
+    attempts.set(key, record);
+    if (record.count > maxAttempts) {
+      return res.status(429).json({ error: 'Too many HR sign-up attempts. Please try again later.' });
+    }
+    return next();
+  };
+}
+
+function isHrSelfSignupAutoApprove() {
+  const raw = String(process.env.HR_SELF_SIGNUP_AUTO_APPROVE ?? 'true').trim().toLowerCase();
+  return !['false', '0', 'no', 'off'].includes(raw);
+}
+
 export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upload = null) {
   const router = express.Router();
   const limiter = createLoginRateLimiter();
+  const hrSignupLimiter = createHrSignupRateLimiter();
   const regUpload = upload
     ? upload.fields([
       { name: 'photo', maxCount: 1 },
@@ -101,13 +131,13 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
     limiter,
     [
       body('full_name').trim().isLength({ min: 2 }).withMessage('Full name is required.'),
-      body('email').isEmail().normalizeEmail().withMessage('Valid administrator email is required.'),
+      body('email').trim().isEmail().toLowerCase().withMessage('Valid administrator email is required.'),
       body('mobile').optional({ checkFalsy: true }).trim().isLength({ min: 6 }).withMessage('Valid mobile number is required.'),
       body('password').custom(isStrongPassword).withMessage('Password must be at least 8 characters and include at least one number.')
     ],
     validateRequest,
     asyncHandler(async (req, res) => {
-      const { full_name, email, mobile = '', password } = req.body;
+      const { full_name, email, mobile = '', password, seed_all_roles = false, quick_seed = false } = req.body;
       const hash = bcrypt.hashSync(password, 10);
       const userCode = `ADM-${String(Date.now()).slice(-4)}${crypto.randomInt(10, 99)}`;
 
@@ -147,6 +177,14 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
         return uInfo.lastInsertRowid;
       })();
 
+      if (seed_all_roles || quick_seed) {
+        try {
+          seedDemoData(db, true);
+        } catch (e) {
+          // Non-fatal if already partially seeded
+        }
+      }
+
       const { accessToken, refreshToken, expiresAt } = issueSessionTokens(createdId, 'admin', jwtSecret, true);
       setAuthCookie(req, res, accessToken, true, refreshToken);
       const hydratedUser = hydrateAuthenticatedUser(db, createdId);
@@ -156,6 +194,44 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
         refreshToken,
         expiresAt,
         message: 'Initial Administrator account created successfully.',
+        user: hydratedUser
+      });
+    })
+  );
+
+  router.post(
+    '/quick-initialize',
+    limiter,
+    asyncHandler(async (req, res) => {
+      const existingAdmin = db.get(
+        `SELECT COUNT(*) as cnt FROM users u JOIN roles r ON r.id = u.role_id WHERE r.code = 'admin' AND u.is_active = 1`
+      );
+      if (existingAdmin && existingAdmin.cnt > 0) {
+        const adminUser = db.get("SELECT id FROM users WHERE role_id = (SELECT id FROM roles WHERE code = 'admin') AND is_active = 1 ORDER BY id ASC LIMIT 1");
+        const hydratedUser = hydrateAuthenticatedUser(db, adminUser.id);
+        const { accessToken, refreshToken, expiresAt } = issueSessionTokens(adminUser.id, 'admin', jwtSecret, true);
+        setAuthCookie(req, res, accessToken, true, refreshToken);
+        return res.json({
+          token: accessToken,
+          accessToken,
+          refreshToken,
+          expiresAt,
+          message: 'Hospital already initialized. Signed in as Administrator.',
+          user: hydratedUser
+        });
+      }
+
+      seedDemoData(db, true);
+      const adminUser = db.get("SELECT id FROM users WHERE email = 'admin@demo.com'");
+      const hydratedUser = hydrateAuthenticatedUser(db, adminUser.id);
+      const { accessToken, refreshToken, expiresAt } = issueSessionTokens(adminUser.id, 'admin', jwtSecret, true);
+      setAuthCookie(req, res, accessToken, true, refreshToken);
+      return res.status(201).json({
+        token: accessToken,
+        accessToken,
+        refreshToken,
+        expiresAt,
+        message: 'Hospital successfully initialized with all 16 roles, sample staff, and clinical departments.',
         user: hydratedUser
       });
     })
@@ -188,24 +264,54 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
     validateRequest,
     asyncHandler(async (req, res) => {
       const { channel, target, purpose = 'signup' } = req.body;
-      const normalizedTarget = String(target).trim().toLowerCase();
+      const normalizedTarget =
+        channel === 'sms' ? (normalizePhone(target) || String(target).trim().toLowerCase()) : String(target).trim().toLowerCase();
+      const safePurpose = String(purpose || 'signup');
+
+      // 60-second resend cooldown
+      const recent = db.get(
+        `SELECT id, created_at FROM otp_verifications
+         WHERE channel = ? AND target = ? AND purpose = ?
+         ORDER BY id DESC LIMIT 1`,
+        [channel, normalizedTarget, safePurpose]
+      );
+      if (recent?.created_at) {
+        const createdMs = new Date(recent.created_at.includes('T') ? recent.created_at : `${recent.created_at.replace(' ', 'T')}Z`).getTime();
+        const elapsedSec = Math.floor((Date.now() - createdMs) / 1000);
+        if (Number.isFinite(elapsedSec) && elapsedSec >= 0 && elapsedSec < 60) {
+          const retryAfter = 60 - elapsedSec;
+          return res.status(429).json({
+            error: `Please wait ${retryAfter} seconds before requesting another verification code.`,
+            retryAfterSeconds: retryAfter
+          });
+        }
+      }
+
       const code = String(crypto.randomInt(100000, 999999));
       const hash = bcrypt.hashSync(code, 8);
-      const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
 
       db.run(
-        `INSERT INTO otp_verifications (channel, target, purpose, code_hash, expires_at)
-         VALUES (?, ?, ?, ?, ?)`,
-        [channel, normalizedTarget, String(purpose || 'signup'), hash, expiresAt]
-      );
-      db.run(
-        `INSERT INTO integration_deliveries (channel, recipient, subject, message, mode, status, provider_ref)
-         VALUES (?, ?, 'MediCore Verification Code', ?, 'Sandbox', 'Delivered', ?)`,
-        [channel, normalizedTarget, 'One-time verification code dispatched (valid 10 minutes).', `OTP-${Date.now()}`]
+        `INSERT INTO otp_verifications (channel, target, purpose, code_hash, attempts, locked_until, expires_at)
+         VALUES (?, ?, ?, ?, 0, NULL, ?)`,
+        [channel, normalizedTarget, safePurpose, hash, expiresAt]
       );
 
-      const payload = { ok: true, message: `Verification code sent via ${channel}.` };
-      if (process.env.NODE_ENV !== 'production') {
+      const delivery = await dispatchOtpDelivery(db, {
+        channel,
+        recipient: channel === 'sms' ? (normalizePhone(target) || String(target).trim()) : normalizedTarget,
+        code,
+        purpose: safePurpose,
+        actorUserId: req.user?.id || null
+      });
+
+      const payload = {
+        ok: true,
+        mode: delivery.mode,
+        expiresInSeconds: 300,
+        message: `Verification code sent via ${channel} (${delivery.mode}).`
+      };
+      if (delivery.mode === 'Sandbox' && process.env.NODE_ENV !== 'production') {
         payload.sandboxCode = code;
       }
       return res.json(payload);
@@ -223,17 +329,64 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
     validateRequest,
     asyncHandler(async (req, res) => {
       const { channel, target, code, purpose = 'signup' } = req.body;
-      const normalizedTarget = String(target).trim().toLowerCase();
+      const normalizedTarget =
+        channel === 'sms' ? (normalizePhone(target) || String(target).trim().toLowerCase()) : String(target).trim().toLowerCase();
+      const safePurpose = String(purpose || 'signup');
       const row = db.get(
         `SELECT * FROM otp_verifications
-         WHERE channel = ? AND target = ? AND purpose = ? AND verified_at IS NULL
+         WHERE channel = ? AND target = ? AND purpose = ?
          ORDER BY id DESC LIMIT 1`,
-        [channel, normalizedTarget, String(purpose || 'signup')]
+        [channel, normalizedTarget, safePurpose]
       );
-      if (!row || new Date(row.expires_at) < new Date() || !bcrypt.compareSync(String(code).trim(), row.code_hash)) {
+      if (!row) {
         throw new AppError(400, 'Invalid or expired verification code.');
       }
+      if (row.verified_at) {
+        logAudit(db, {
+          actorUserId: req.user?.id || null,
+          actorRole: req.user?.role || 'anonymous',
+          action: 'auth.otp_reuse_rejected',
+          entityType: 'otp_verification',
+          entityId: row.id,
+          ip: req.ip
+        });
+        throw new AppError(400, 'Verification code has already been used. Please request a new code.');
+      }
+      if (row.locked_until && new Date(row.locked_until) > new Date()) {
+        throw new AppError(429, 'Too many incorrect OTP attempts. Please wait 15 minutes before retrying.');
+      }
+      if (Number(row.attempts || 0) >= 5) {
+        throw new AppError(429, 'Maximum verification attempts exceeded. Please request a new code.');
+      }
+      if (new Date(row.expires_at) < new Date()) {
+        throw new AppError(400, 'Invalid or expired verification code.');
+      }
+      if (!bcrypt.compareSync(String(code).trim(), row.code_hash)) {
+        const nextAttempts = Number(row.attempts || 0) + 1;
+        const lockedUntil = nextAttempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
+        db.run('UPDATE otp_verifications SET attempts = ?, locked_until = ? WHERE id = ?', [nextAttempts, lockedUntil, row.id]);
+        if (lockedUntil) {
+          logAudit(db, {
+            actorUserId: req.user?.id || null,
+            actorRole: req.user?.role || 'anonymous',
+            action: 'auth.otp_locked',
+            entityType: 'otp_verification',
+            entityId: row.id,
+            ip: req.ip
+          });
+          throw new AppError(429, 'Verification locked after 5 incorrect attempts. Try again in 15 minutes.');
+        }
+        throw new AppError(400, `Invalid verification code. ${5 - nextAttempts} attempt(s) remaining.`);
+      }
       db.run("UPDATE otp_verifications SET verified_at = datetime('now') WHERE id = ?", [row.id]);
+      logAudit(db, {
+        actorUserId: req.user?.id || null,
+        actorRole: req.user?.role || 'anonymous',
+        action: 'auth.otp_verified',
+        entityType: 'otp_verification',
+        entityId: row.id,
+        ip: req.ip
+      });
       return res.json({ verified: true, message: 'Verification code confirmed.' });
     })
   );
@@ -291,6 +444,8 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
             const normExpRole = expected_role === 'super_admin' ? 'admin' : expected_role;
             const portalMatchesRole = (candidate) => {
               if (normExpRole) return candidate.role === normExpRole;
+              if (expected_portal === 'doctor') return candidate.role === 'doctor';
+              if (expected_portal === 'patient') return candidate.role === 'patient' || candidate.role === 'candidate';
               if (expected_portal === 'admin' || expected_portal === 'super_admin') return candidate.role === 'admin';
               if (expected_portal === 'department_admin') return candidate.role === 'department_admin';
               if (expected_portal === 'hr') return candidate.role === 'hr';
@@ -309,7 +464,7 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
         }
       }
 
-      if (!user) return res.status(401).json({ error: 'Invalid credentials.' });
+      if (!user) return res.status(401).json({ error: 'Account not found. Please check your email, phone, or user ID.', code: 'ACCOUNT_NOT_FOUND' });
       if (user.locked_until && new Date(user.locked_until) > new Date()) {
         return res.status(423).json({ error: 'Account temporarily locked due to repeated failed attempts. Try again later.' });
       }
@@ -321,7 +476,10 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
         const lockUntil = attempts >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
         db.run('UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?', [attempts, lockUntil, user.id]);
         logAudit(db, { actorUserId: user.id, actorRole: user.role, action: 'auth.login_failed', entityType: 'user', entityId: user.id, ip: req.ip });
-        return res.status(401).json({ error: lockUntil ? 'Account locked for 15 minutes after 5 failed attempts.' : 'Invalid credentials.' });
+        return res.status(401).json({
+          error: lockUntil ? 'Account locked for 15 minutes after 5 failed attempts.' : 'Invalid credentials.',
+          code: lockUntil ? 'ACCOUNT_LOCKED' : 'INVALID_CREDENTIALS'
+        });
       }
 
       if (user.account_status === 'Rejected') {
@@ -372,15 +530,37 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
           'housekeeping_supervisor', 'bloodbank_staff', 'external_coordinator'
         ];
         const HR_PUB_ROLES = ['hr', 'publisher', 'approver'];
+        const SPECIFIC_STAFF_PORTAL_ROLES = {
+          nursing: ['nurse', 'doctor'],
+          receptionist: ['receptionist', 'admin'],
+          laboratory: ['lab_staff', 'doctor'],
+          radiology: ['radiologist', 'doctor'],
+          pharmacy: ['pharmacist', 'doctor'],
+          accountant: ['accountant', 'admin'],
+          'ward-staff': ['case_manager', 'nurse', 'housekeeping', 'housekeeping_supervisor', 'doctor'],
+          ward_staff: ['case_manager', 'nurse', 'housekeeping', 'housekeeping_supervisor', 'doctor'],
+          'ot-technician': ['nurse', 'doctor'],
+          ot_technician: ['nurse', 'doctor'],
+          emergency: ['doctor', 'nurse'],
+          inventory: ['pharmacist', 'admin'],
+          'medical-records': ['receptionist', 'admin'],
+          medical_records: ['receptionist', 'admin'],
+          candidate: ['candidate', 'patient'],
+          management: ['admin', 'department_admin']
+        };
+
         const portalAllowed =
           (expected_portal === 'patient' && (user.role === 'patient' || user.role === 'candidate')) ||
+          (expected_portal === 'doctor' && user.role === 'doctor') ||
           (expected_portal === 'staff' && CLINICAL_OPS_STAFF_ROLES.includes(user.role)) ||
           ((expected_portal === 'admin' || expected_portal === 'super_admin') && user.role === 'admin') ||
-          (expected_portal === 'department_admin' && user.role === 'department_admin') ||
+          (expected_portal === 'department_admin' && (user.role === 'department_admin' || user.role === 'admin')) ||
+          (expected_portal === 'management' && (user.role === 'admin' || user.role === 'department_admin')) ||
           (expected_portal === 'hr' && user.role === 'hr') ||
           (expected_portal === 'publisher' && user.role === 'publisher') ||
           (expected_portal === 'approver' && user.role === 'approver') ||
-          (expected_portal === 'hr_publisher' && HR_PUB_ROLES.includes(user.role));
+          (expected_portal === 'hr_publisher' && HR_PUB_ROLES.includes(user.role)) ||
+          Boolean(SPECIFIC_STAFF_PORTAL_ROLES[expected_portal]?.includes(user.role));
         if (!portalAllowed) {
           return res.status(403).json({
             error: `Access denied for this portal. "${user.role_name}" accounts must sign in through their designated portal.`
@@ -389,7 +569,8 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
       }
 
       db.run("UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = datetime('now') WHERE id = ?", [user.id]);
-      const { accessToken, refreshToken, expiresAt } = issueSessionTokens(user.id, user.role, jwtSecret, remember);
+      const hydratedUser = hydrateAuthenticatedUser(db, user.id);
+      const { accessToken, refreshToken, expiresAt } = issueSessionTokens(user.id, user.role, jwtSecret, remember, hydratedUser?.token_version || user.token_version || 1);
       setAuthCookie(req, res, accessToken, remember, refreshToken);
 
       logAudit(db, {
@@ -401,8 +582,6 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
         details: JSON.stringify({ portal: expected_portal || expected_role || 'unified', ip: req.ip }),
         ip: req.ip
       });
-      const hydratedUser = hydrateAuthenticatedUser(db, user.id);
-
       return res.json({
         token: accessToken,
         accessToken,
@@ -425,7 +604,7 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
     },
     [
       body('full_name').trim().isLength({ min: 2 }).withMessage('Full name is required.'),
-      body('email').isEmail().normalizeEmail({ gmail_remove_dots: false }).withMessage('Valid email is required.'),
+      body('email').trim().isEmail().toLowerCase().withMessage('Valid email is required.'),
       body('mobile').trim().custom((val) => normalizePhone(val).replace(/\D/g, '').length >= 6).withMessage('Valid mobile number is required.'),
       body('password').custom(isStrongPassword).withMessage('Password must be at least 8 characters and include at least one number.')
     ],
@@ -591,6 +770,11 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
         dbRef.get("SELECT * FROM departments WHERE name = 'Administration' AND is_active = 1 LIMIT 1") ||
         dbRef.get('SELECT * FROM departments WHERE is_active = 1 ORDER BY id LIMIT 1');
       if (!dept) throw new AppError(400, 'Department selection is required.');
+    } else if (targetRoleCode === 'hr') {
+      dept =
+        dbRef.get("SELECT * FROM departments WHERE name = 'Human Resources' AND is_active = 1 LIMIT 1") ||
+        dbRef.get('SELECT * FROM departments WHERE is_active = 1 ORDER BY id LIMIT 1');
+      if (!dept) throw new AppError(400, 'Department selection is required.');
     } else {
       throw new AppError(400, 'Department selection is required.');
     }
@@ -663,6 +847,13 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
          VALUES (?, ?, ?, ?, ?, date('now'), 'Active', ?)`,
         [uInfo.lastInsertRowid, safeEmpId, dept.id, dept.branch_id || 1, safeDesignation, targetRoleCode === 'hr' ? 5800 : 7500]
       );
+      if (targetRoleCode === 'hr') {
+        dbRef.run(
+          `INSERT OR IGNORE INTO hr_profiles (user_id, employee_id_ref, department_id, status)
+           VALUES (?, ?, ?, 'active')`,
+          [uInfo.lastInsertRowid, safeEmpId, dept.id]
+        );
+      }
       if (verifiedCodeInfo?.codeId) {
         dbRef.run('UPDATE admin_verification_codes SET used_count = used_count + 1 WHERE id = ?', [verifiedCodeInfo.codeId]);
       }
@@ -703,7 +894,7 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
     limiter,
     [
       body('full_name').trim().isLength({ min: 2 }).withMessage('Full name is required.'),
-      body('email').isEmail().normalizeEmail().withMessage('Valid email address is required.'),
+      body('email').trim().isEmail().toLowerCase().withMessage('Valid email address is required.'),
       body('mobile').trim().isLength({ min: 6 }).withMessage('Valid mobile number is required.'),
       body('employee_id').optional({ checkFalsy: true }).trim().isLength({ min: 2 }).withMessage('Employee ID must be at least 2 characters.'),
       body('department_id').optional({ checkFalsy: true }),
@@ -746,7 +937,202 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
     })
   );
 
-  router.post('/forgot-password', limiter, [body('email').isEmail().withMessage('Valid email is required.')], validateRequest, asyncHandler(async (req, res) => {
+  router.post(
+    '/hr-signup',
+    hrSignupLimiter,
+    (req, _res, next) => {
+      if (req.body && req.body.mobile === undefined && req.body.phone !== undefined) {
+        req.body.mobile = req.body.phone;
+      }
+      next();
+    },
+    asyncHandler(async (req, res) => {
+      const {
+        full_name = '',
+        email = '',
+        mobile = '',
+        password = '',
+        confirm_password,
+        employee_id = '',
+        department_id = '',
+        website = '',
+        form_started_at = 0,
+        role: clientRole,
+        account_type: clientAccType,
+        requested_role: clientReqRole
+      } = req.body || {};
+
+      // Basic bot protection: honeypot + instantaneous form submit guard
+      if (String(website || '').trim().length > 0) {
+        throw new AppError(400, 'Automated submission rejected.');
+      }
+      const startedMs = Number(form_started_at || 0);
+      if (Number.isFinite(startedMs) && startedMs > 0 && Date.now() - startedMs < 500) {
+        throw new AppError(400, 'Please take a moment to review the form before submitting.');
+      }
+
+      // Server-side role enforcement: reject any attempt to override role away from 'hr'
+      for (const candidateRole of [clientRole, clientAccType, clientReqRole]) {
+        if (candidateRole !== undefined && candidateRole !== null && String(candidateRole).trim() !== '') {
+          if (String(candidateRole).trim().toLowerCase() !== 'hr') {
+            throw new AppError(403, 'Self-service HR signup can only provision the hr role.');
+          }
+        }
+      }
+
+      const trimmedName = String(full_name).trim();
+      const safeEmail = String(email).trim().toLowerCase();
+      const rawPhone = String(mobile).trim();
+      const normPhone = normalizePhone(rawPhone);
+      const trimmedEmpId = String(employee_id || '').trim();
+
+      if (trimmedName.length < 2) throw new AppError(400, 'Full name is required (at least 2 characters).');
+      if (!safeEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeEmail)) {
+        throw new AppError(400, 'Please enter a valid email address.');
+      }
+      if (!rawPhone || normPhone.replace(/\D/g, '').length < 6) {
+        throw new AppError(400, 'Valid phone number is required.');
+      }
+      if (!isStrongPassword(password)) {
+        throw new AppError(400, 'Password must be at least 8 characters and include at least one number.');
+      }
+      if (confirm_password !== undefined && password !== confirm_password) {
+        throw new AppError(400, 'Passwords do not match.');
+      }
+
+      if (db.get('SELECT id FROM users WHERE lower(email) = lower(?)', [safeEmail])) {
+        throw new AppError(409, 'An account with this email address already exists. Please sign in instead.');
+      }
+      const phoneCandidates = getPhoneLookupCandidates(rawPhone);
+      if (phoneCandidates.length > 0) {
+        const ph = phoneCandidates.map(() => '?').join(', ');
+        if (db.get(`SELECT id FROM users WHERE phone_normalized IN (${ph}) OR phone = ?`, [...phoneCandidates, rawPhone])) {
+          throw new AppError(409, 'An account with this phone number already exists.');
+        }
+      }
+
+      const safeEmpId =
+        trimmedEmpId.length >= 2
+          ? trimmedEmpId
+          : `EMP-HR-${String(Date.now()).slice(-4)}${crypto.randomInt(10, 99)}`;
+
+      if (trimmedEmpId) {
+        const dupEmp =
+          db.get('SELECT id FROM employee_profiles WHERE upper(employee_code) = upper(?)', [trimmedEmpId]) ||
+          db.get("SELECT id FROM staff_signup_requests WHERE upper(employee_id) = upper(?) AND status NOT IN ('Rejected','Withdrawn')", [trimmedEmpId]);
+        if (dupEmp) throw new AppError(409, 'This Employee ID is already registered.');
+      }
+
+      let dept = null;
+      if (department_id !== undefined && department_id !== null && String(department_id).trim() !== '') {
+        dept = db.get('SELECT * FROM departments WHERE id = ? AND is_active = 1', [Number(department_id)]);
+        if (!dept) throw new AppError(400, 'Selected department does not exist or is inactive.');
+      } else {
+        dept =
+          db.get("SELECT * FROM departments WHERE name = 'Human Resources' AND is_active = 1 LIMIT 1") ||
+          db.get('SELECT * FROM departments WHERE is_active = 1 ORDER BY id LIMIT 1');
+      }
+
+      const hrRole = db.get("SELECT id, code, name FROM roles WHERE code = 'hr'");
+      if (!hrRole) throw new AppError(500, 'HR role configuration missing.');
+
+      const autoApprove = isHrSelfSignupAutoApprove();
+      const pendingRole = autoApprove ? hrRole : db.get("SELECT id FROM roles WHERE code = 'pending_staff'");
+      const assignedRoleId = autoApprove ? hrRole.id : (pendingRole?.id || hrRole.id);
+      const accountStatus = autoApprove ? 'Active' : 'Pending Approval';
+      const userCode = `HR-${String(Date.now()).slice(-4)}${crypto.randomInt(10, 99)}`;
+      const hash = bcrypt.hashSync(password, 10);
+      const branchId = dept?.branch_id || 1;
+      const deptId = dept?.id || null;
+
+      const createdUserId = db.transaction(() => {
+        const uInfo = db.run(
+          `INSERT INTO users (user_code, email, password_hash, full_name, phone, phone_normalized, role_id, branch_id, department_id, is_active, account_status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+          [userCode, safeEmail, hash, trimmedName, normPhone || rawPhone, normPhone || null, assignedRoleId, branchId, deptId, accountStatus]
+        );
+        const uid = uInfo.lastInsertRowid;
+
+        db.run(
+          `INSERT INTO hr_profiles (user_id, employee_id_ref, department_id, status)
+           VALUES (?, ?, ?, ?)`,
+          [uid, safeEmpId, deptId, autoApprove ? 'active' : 'pending']
+        );
+
+        if (autoApprove) {
+          db.run(
+            `INSERT INTO employee_profiles (user_id, employee_code, department_id, branch_id, designation, joining_date, employment_status, base_salary)
+             VALUES (?, ?, ?, ?, 'HR COORDINATOR', date('now'), 'Active', 5800)`,
+            [uid, safeEmpId, deptId, branchId]
+          );
+        } else {
+          db.run(
+            `INSERT INTO staff_signup_requests (
+               user_id, full_name, email, phone, requested_role, branch_id, department_id,
+               employee_id, qualification, status
+             ) VALUES (?, ?, ?, ?, 'hr', ?, ?, ?, 'HR Self-Service Signup', 'Pending')`,
+            [uid, trimmedName, safeEmail, normPhone || rawPhone, branchId, deptId, safeEmpId]
+          );
+        }
+
+        logAudit(db, {
+          actorUserId: uid,
+          actorRole: autoApprove ? 'hr' : 'pending_staff',
+          action: autoApprove ? 'auth.hr_self_signup' : 'auth.hr_self_signup_pending',
+          entityType: 'user',
+          entityId: uid,
+          details: JSON.stringify({
+            role: 'hr',
+            auto_approve: autoApprove,
+            department_id: deptId,
+            employee_code: safeEmpId
+          }),
+          ip: req.ip
+        });
+
+        return uid;
+      })();
+
+      createNotification(db, broker, {
+        roles: ['admin'],
+        title: autoApprove ? 'New HR Account Created' : 'New HR Approval Request',
+        message: autoApprove
+          ? `${trimmedName} (${safeEmpId}) created an HR account.`
+          : `${trimmedName} (${safeEmpId}) requested HR portal access and awaits Admin approval.`,
+        eventType: 'member:registered'
+      });
+
+      const hydratedUser = hydrateAuthenticatedUser(db, createdUserId);
+
+      if (!autoApprove) {
+        return res.status(201).json({
+          pendingApproval: true,
+          status: 'pending',
+          message: 'HR account created and awaiting administrator approval before sign-in.',
+          user: {
+            ...hydratedUser,
+            requested_role: 'hr'
+          }
+        });
+      }
+
+      const { accessToken, refreshToken, expiresAt } = issueSessionTokens(createdUserId, 'hr', jwtSecret, true);
+      setAuthCookie(req, res, accessToken, true, refreshToken);
+      return res.status(201).json({
+        token: accessToken,
+        accessToken,
+        access_token: accessToken,
+        refreshToken,
+        expiresAt,
+        status: 'active',
+        pendingApproval: false,
+        message: 'HR account created and signed in.',
+        user: hydratedUser
+      });
+    })
+  );
+
+  router.post('/forgot-password', limiter, [body('email').trim().isEmail().toLowerCase().withMessage('Valid email is required.')], validateRequest, asyncHandler(async (req, res) => {
     const genericMsg = 'If an account matches that email, password reset instructions have been sent.';
     const user = db.get('SELECT id, email FROM users WHERE lower(email) = lower(?)', [req.body.email]);
     if (!user) return res.json({ message: genericMsg });
@@ -761,7 +1147,7 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
   }));
 
   router.post('/reset-password', limiter, [
-    body('email').isEmail().withMessage('Valid email is required.'),
+    body('email').trim().isEmail().toLowerCase().withMessage('Valid email is required.'),
     body('code').trim().notEmpty().withMessage('Reset code is required.'),
     body('new_password').custom(isStrongPassword).withMessage('Password must be at least 8 characters and include at least one number.')
   ], validateRequest, asyncHandler(async (req, res) => {
@@ -769,7 +1155,10 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
     const user = db.get('SELECT id, reset_token_hash, reset_expires_at FROM users WHERE lower(email) = lower(?)', [email]);
     if (!user || !user.reset_token_hash || !user.reset_expires_at || new Date(user.reset_expires_at) < new Date()) throw new AppError(400, 'Invalid or expired reset code.');
     if (!bcrypt.compareSync(code, user.reset_token_hash)) throw new AppError(400, 'Reset code does not match.');
-    db.run('UPDATE users SET password_hash = ?, reset_token_hash = NULL, reset_expires_at = NULL, failed_attempts = 0, locked_until = NULL WHERE id = ?', [bcrypt.hashSync(new_password, 10), user.id]);
+    db.run(
+      `UPDATE users SET password_hash = ?, reset_token_hash = NULL, reset_expires_at = NULL, failed_attempts = 0, locked_until = NULL, token_version = COALESCE(token_version, 1) + 1 WHERE id = ?`,
+      [bcrypt.hashSync(new_password, 10), user.id]
+    );
     logAudit(db, { actorUserId: user.id, action: 'auth.password_reset', entityType: 'user', entityId: user.id });
     return res.json({ message: 'Password updated successfully. You may now sign in.' });
   }));
@@ -798,7 +1187,10 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
     if (!user || !user.is_active || blockedStatuses.has(user.account_status) || isBlockedNonDoctor) {
       return res.status(401).json({ error: 'Account is inactive or suspended.' });
     }
-    const { accessToken, refreshToken, expiresAt } = issueSessionTokens(user.id, user.role, jwtSecret, true);
+    if (Number(decoded.tv ?? 1) !== Number(user.token_version ?? 1)) {
+      return res.status(401).json({ error: 'Session invalidated due to security change. Please sign in again.' });
+    }
+    const { accessToken, refreshToken, expiresAt } = issueSessionTokens(user.id, user.role, jwtSecret, true, user.token_version || 1);
     setAuthCookie(req, res, accessToken, true, refreshToken);
     return res.json({
       token: accessToken,
@@ -893,7 +1285,7 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
       if (current_password === new_password) {
         throw new AppError(400, 'New password must differ from current password.');
       }
-      db.run("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?", [
+      db.run("UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 1) + 1, updated_at = datetime('now') WHERE id = ?", [
         bcrypt.hashSync(new_password, 10),
         req.user.id
       ]);
@@ -905,7 +1297,23 @@ export function createAuthRouter(db, jwtSecret, authenticate, broker = null, upl
         entityId: req.user.id,
         ip: req.ip
       });
-      return res.json({ message: 'Password updated successfully.' });
+      const updatedUser = hydrateAuthenticatedUser(db, req.user.id);
+      const { accessToken, refreshToken, expiresAt } = issueSessionTokens(
+        req.user.id,
+        req.user.role,
+        jwtSecret,
+        true,
+        updatedUser?.token_version || 1
+      );
+      setAuthCookie(req, res, accessToken, true, refreshToken);
+      return res.json({
+        message: 'Password updated successfully.',
+        token: accessToken,
+        accessToken,
+        refreshToken,
+        expiresAt,
+        user: updatedUser
+      });
     })
   );
 

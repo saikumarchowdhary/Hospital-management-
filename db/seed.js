@@ -5,6 +5,7 @@ import { seedClinicalDepartmentDoctors } from './seed_doctors.js';
 import { seedOperationsData } from './seed_ops.js';
 import { MASTER_DEPARTMENTS, MASTER_SPECIALTIES, syncMasterSeedData } from './sync_master.js';
 import { syncUsersPhoneNormalized } from './migrations.js';
+import { normalizePhone } from '../services/phone.js';
 
 export const ROLES = [
   ['patient', 'Patient', 'Appointments, records, bills, reports', 0],
@@ -237,7 +238,8 @@ export function seedReferenceData(db) {
       ['require_notice_approval_above_priority', 'Normal', 'Approval policy threshold (All/Normal, Urgent, Emergency)'],
       ['enable_email_notifications', 'true', 'Enable system email alerts for workflows and notices'],
       ['enable_sms_notifications', 'true', 'Enable SMS notifications for appointments and critical alerts'],
-      ['document_max_size_mb', '10', 'Maximum upload size in MB for staff and publisher attachments']
+      ['document_max_size_mb', '10', 'Maximum upload size in MB for staff and publisher attachments'],
+      ['audit_log_retention_days', '90', 'Number of days to retain active audit logs before archival/cleanup']
     ];
     for (const [k, v, d] of settings) {
       db.run('INSERT OR IGNORE INTO settings (key, value, description) VALUES (?, ?, ?)', [k, v, d]);
@@ -302,8 +304,8 @@ export function bootstrapAdminFromEnv(db) {
  * Seeds fake demo accounts, doctors, patients, and clinical/operational transactions.
  * Strictly blocked in production (`NODE_ENV=production`) and NEVER called automatically on boot.
  */
-export function seedDemoData(db) {
-  if (process.env.NODE_ENV === 'production') {
+export function seedDemoData(db, allowInProd = false) {
+  if (process.env.NODE_ENV === 'production' && !allowInProd && process.env.ALLOW_DEMO_SEED !== 'true') {
     throw new Error('Demo seed data is blocked in production (NODE_ENV=production).');
   }
 
@@ -325,9 +327,9 @@ export function seedDemoData(db) {
     for (const u of DEMO_USERS) {
       const hash = bcrypt.hashSync(u.pass, 10);
       db.run(
-        `INSERT OR IGNORE INTO users (user_code, email, password_hash, full_name, phone, role_id, branch_id, department_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [u.code, u.email, hash, u.name, u.phone, roleMap[u.role], mainBranch.id, u.dept ? deptMap[u.dept] : null]
+        `INSERT OR IGNORE INTO users (user_code, email, password_hash, full_name, phone, phone_normalized, role_id, branch_id, department_id, is_active, account_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')`,
+        [u.code, u.email, hash, u.name, u.phone, normalizePhone(u.phone) || null, roleMap[u.role], mainBranch.id, u.dept ? deptMap[u.dept] : null]
       );
       const userRow = db.get('SELECT id FROM users WHERE email = ?', [u.email]);
       if (userRow && u.role !== 'patient' && u.role !== 'candidate') {

@@ -221,7 +221,91 @@ export function createDoctorsRouter(db, authenticate, broker = null) {
       [doctor.id]
     );
 
-    res.json({ doctor, patients, followUps, radiologyOrders });
+    const appointments = db.all(
+      `SELECT a.*, pu.full_name as patient_name, p.patient_code, d.name as department_name, b.name as branch_name
+       FROM appointments a
+       JOIN patient_profiles p ON p.id = a.patient_id
+       JOIN users pu ON pu.id = p.user_id
+       LEFT JOIN departments d ON d.id = a.department_id
+       LEFT JOIN branches b ON b.id = a.branch_id
+       WHERE a.doctor_id = ?
+       ORDER BY COALESCE(a.slot_start, a.appointment_date || 'T' || a.appointment_time) DESC LIMIT 120`,
+      [doctor.id]
+    );
+
+    const consultations = db.all(
+      `SELECT c.*, pu.full_name as patient_name, p.patient_code,
+              (SELECT d.diagnosis_text FROM diagnoses d WHERE d.consultation_id = c.id ORDER BY d.id DESC LIMIT 1) as diagnosis_text,
+              (SELECT d.icd_code FROM diagnoses d WHERE d.consultation_id = c.id ORDER BY d.id DESC LIMIT 1) as icd_code
+       FROM consultations c
+       JOIN patient_profiles p ON p.id = c.patient_id
+       JOIN users pu ON pu.id = p.user_id
+       WHERE c.doctor_id = ?
+       ORDER BY c.created_at DESC LIMIT 50`,
+      [doctor.id]
+    );
+
+    const todayDate = new Date().toISOString().slice(0, 10);
+    const todaysAppointments = appointments.filter((a) => String(a.appointment_date || a.slot_start || '').slice(0, 10) === todayDate && a.status !== 'Cancelled').length;
+    const pendingConsultations = appointments.filter((a) => ['Booked', 'Confirmed', 'Checked In', 'In Progress', 'in_progress', 'confirmed', 'pending', 'booked'].includes(String(a.status))).length;
+    const completedConsultations = consultations.length;
+    const upcomingAppointments = appointments.filter((a) => String(a.appointment_date || a.slot_start || '').slice(0, 10) >= todayDate && !['Cancelled', 'Completed', 'completed', 'cancelled', 'No Show', 'no_show'].includes(String(a.status))).length;
+
+    const kpis = {
+      todaysAppointments,
+      totalPatients: patients.length,
+      pendingConsultations,
+      completedConsultations,
+      upcomingAppointments
+    };
+
+    res.json({ doctor, kpis, patients, appointments, consultations, followUps, radiologyOrders });
+  }));
+
+  router.put('/me/profile', requireRole('doctor'), asyncHandler(async (req, res) => {
+    if (!req.user.doctor_id) throw new AppError(403, 'Doctor profile not linked.');
+    const { qualification, experience_years, consultation_fee, availability_status, bio, full_name, phone } = req.body;
+    if (availability_status) {
+      const allowed = ['Available', 'Busy', 'On Leave', 'In Surgery'];
+      if (!allowed.includes(availability_status)) throw new AppError(400, 'Invalid availability status.');
+    }
+    db.transaction(() => {
+      db.run(
+        `UPDATE doctor_profiles SET
+           qualification = COALESCE(?, qualification),
+           experience_years = COALESCE(?, experience_years),
+           consultation_fee = COALESCE(?, consultation_fee),
+           availability_status = COALESCE(?, availability_status),
+           bio = COALESCE(?, bio),
+           updated_at = datetime('now')
+         WHERE id = ?`,
+        [
+          qualification ? String(qualification).trim() : null,
+          experience_years !== undefined && experience_years !== '' ? Number(experience_years) : null,
+          consultation_fee !== undefined && consultation_fee !== '' ? Number(consultation_fee) : null,
+          availability_status || null,
+          bio !== undefined ? String(bio).trim() : null,
+          req.user.doctor_id
+        ]
+      );
+      if (full_name || phone !== undefined) {
+        db.run(
+          `UPDATE users SET full_name = COALESCE(?, full_name), phone = COALESCE(?, phone), updated_at = datetime('now') WHERE id = ?`,
+          [full_name ? String(full_name).trim() : null, phone !== undefined ? String(phone).trim() : null, req.user.id]
+        );
+      }
+    })();
+    const doctor = db.get(
+      `SELECT dp.*, u.full_name, u.email, u.phone, s.name as specialty_name, d.name as department_name, b.name as branch_name
+       FROM doctor_profiles dp JOIN users u ON u.id = dp.user_id
+       JOIN specialties s ON s.id = dp.specialty_id JOIN departments d ON d.id = dp.department_id JOIN branches b ON b.id = dp.branch_id
+       WHERE dp.id = ?`,
+      [req.user.doctor_id]
+    );
+    if (broker) {
+      broker.publish('doctor:updated', { doctorId: req.user.doctor_id }, { roles: ['admin', 'receptionist', 'patient', 'doctor'] });
+    }
+    res.json({ message: 'Doctor profile updated.', doctor });
   }));
 
   router.put('/me/schedule-setup', requireRole('doctor'), asyncHandler(async (req, res) => {
@@ -254,8 +338,19 @@ export function createDoctorsRouter(db, authenticate, broker = null) {
   router.get('/:id/slots', asyncHandler(async (req, res) => {
     const doctorId = Number(req.params.id);
     const date = req.query.date || new Date().toISOString().slice(0, 10);
-    const doc = db.get('SELECT id, branch_id FROM doctor_profiles WHERE id = ?', [doctorId]);
+    const doc = db.get('SELECT id, user_id, branch_id FROM doctor_profiles WHERE id = ?', [doctorId]);
     if (!doc) throw new AppError(404, 'Doctor not found.');
+
+    const approvedLeave = db.get(
+      `SELECT lr.id, lr.leave_type, lr.start_date, lr.end_date
+       FROM leave_requests lr
+       JOIN employee_profiles ep ON ep.id = lr.employee_id
+       WHERE ep.user_id = ?
+         AND lr.status = 'Approved'
+         AND date(?) BETWEEN date(lr.start_date) AND date(lr.end_date)
+       LIMIT 1`,
+      [doc.user_id, String(date).slice(0, 10)]
+    );
 
     let slots = db.all(
       `SELECT s.*,
@@ -270,7 +365,7 @@ export function createDoctorsRouter(db, authenticate, broker = null) {
       [doctorId, date]
     );
 
-    if (!slots.length) {
+    if (!slots.length && !approvedLeave) {
       const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
       const schedules = db.all(
         `SELECT * FROM doctor_schedules WHERE doctor_id = ? AND is_active = 1 AND (day_of_week = ? OR (? = 0 AND day_of_week = 7)) ORDER BY start_time ASC`,
@@ -305,7 +400,14 @@ export function createDoctorsRouter(db, authenticate, broker = null) {
 
     res.json({
       date,
-      slots: slots.map((s) => ({ id: s.id, slot_date: s.slot_date, slot_time: s.slot_time, status: s.computed_status }))
+      onLeave: Boolean(approvedLeave),
+      leaveInfo: approvedLeave || null,
+      slots: slots.map((s) => ({
+        id: s.id,
+        slot_date: s.slot_date,
+        slot_time: s.slot_time,
+        status: approvedLeave && s.computed_status === 'Available' ? 'Blocked' : s.computed_status
+      }))
     });
   }));
 

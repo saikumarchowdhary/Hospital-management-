@@ -4,6 +4,7 @@ import { requireRole } from '../middleware/roles.js';
 import {
   getIntegrationsStatus,
   processPaymentWebhookTx,
+  processRazorpayWebhookTx,
   sendIntegrationMessage
 } from '../services/integrations.js';
 
@@ -19,6 +20,22 @@ export function createIntegrationsRouter(db, broker, authenticate) {
     const result = processPaymentWebhookTx(db, broker, {
       rawBody,
       signature,
+      event: req.body,
+      sandboxSecret
+    });
+    res.status(200).json(result);
+  }));
+
+  router.post('/webhooks/razorpay', asyncHandler(async (req, res) => {
+    const signature = req.headers['x-razorpay-signature'];
+    const eventIdHeader = req.headers['x-razorpay-event-id'] || null;
+    const rawBody = req.rawBody || JSON.stringify(req.body || {});
+    const isSandboxHeader = req.headers['x-sandbox-mode'] === 'true';
+    const sandboxSecret = isSandboxHeader ? (process.env.SANDBOX_RAZORPAY_WEBHOOK_SECRET || 'medicore-sandbox-razorpay-webhook-key') : null;
+    const result = processRazorpayWebhookTx(db, broker, {
+      rawBody,
+      signature,
+      eventIdHeader,
       event: req.body,
       sandboxSecret
     });

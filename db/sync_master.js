@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { normalizePhone } from '../services/phone.js';
 
 export const MASTER_DEPARTMENTS = [
   ['GM', 'General Medicine', 'clinical'],
@@ -146,9 +147,9 @@ export function syncMasterSeedData(db, rolesList, permsList, rolePermMap, demoUs
       if (!userRow) {
         const hash = bcrypt.hashSync(u.pass, 10);
         const info = db.run(
-          `INSERT INTO users (user_code, email, password_hash, full_name, phone, role_id, branch_id, department_id, is_active, account_status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')`,
-          [u.code, u.email, hash, u.name, u.phone, targetRoleId, mainBranch.id, targetDeptId]
+          `INSERT INTO users (user_code, email, password_hash, full_name, phone, phone_normalized, role_id, branch_id, department_id, is_active, account_status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')`,
+          [u.code, u.email, hash, u.name, u.phone, normalizePhone(u.phone) || null, targetRoleId, mainBranch.id, targetDeptId]
         );
         userRow = { id: info.lastInsertRowid, role_id: targetRoleId };
       } else if (userRow.role_id !== targetRoleId || !userRow.is_active || userRow.account_status !== 'Active') {
@@ -202,9 +203,9 @@ export function syncMasterSeedData(db, rolesList, permsList, rolePermMap, demoUs
       if (!userRow) {
         const specPhone = `+1-555-${dCode.replace('DR-', '')}`;
         const uInfo = db.run(
-          `INSERT INTO users (user_code, email, password_hash, full_name, phone, role_id, branch_id, department_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [dCode, email, docPass, name, specPhone, roleMap['doctor'], branchMap[br] || mainBranch.id, deptMap[dept] || deptMap['General Medicine']]
+          `INSERT INTO users (user_code, email, password_hash, full_name, phone, phone_normalized, role_id, branch_id, department_id, is_active, account_status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Active')`,
+          [dCode, email, docPass, name, specPhone, normalizePhone(specPhone) || null, roleMap['doctor'], branchMap[br] || mainBranch.id, deptMap[dept] || deptMap['General Medicine']]
         );
         userRow = { id: uInfo.lastInsertRowid };
         db.run(

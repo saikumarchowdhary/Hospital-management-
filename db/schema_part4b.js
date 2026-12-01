@@ -122,6 +122,21 @@ export function initSchemaPart4b(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS archived_audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      original_log_id INTEGER NOT NULL UNIQUE,
+      actor_user_id INTEGER,
+      actor_role TEXT,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT,
+      details TEXT,
+      ip_address TEXT,
+      created_at TEXT NOT NULL,
+      archived_at TEXT NOT NULL DEFAULT (datetime('now')),
+      archived_by INTEGER REFERENCES users(id)
+    );
+
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,

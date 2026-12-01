@@ -8,6 +8,8 @@ export function getAdminDashboardStats(db) {
   const totalAppointments = db.get('SELECT COUNT(*) as c FROM appointments').c;
   const todaysAppointments = db.get('SELECT COUNT(*) as c FROM appointments WHERE appointment_date = date(\'now\')').c;
   const activeAdmissions = db.get(`SELECT COUNT(*) as c FROM admissions WHERE status IN ('Admitted','Active Care','Discharge Pending')`).c;
+  const todaysAdmissions = db.get(`SELECT COUNT(*) as c FROM admissions WHERE date(admitted_at) = date('now')`).c;
+  const todaysDischarges = db.get(`SELECT COUNT(*) as c FROM discharge_records WHERE date(discharged_at) = date('now')`).c;
   const availableBeds = db.get('SELECT COUNT(*) as c FROM beds WHERE status = ?', ['Available']).c;
   const occupiedBeds = db.get('SELECT COUNT(*) as c FROM beds WHERE status = ?', ['Occupied']).c;
   const pendingLabs = db.get(`SELECT COUNT(*) as c FROM lab_orders WHERE status != 'Released'`).c;
@@ -139,6 +141,8 @@ export function getAdminDashboardStats(db) {
       totalAppointments,
       todaysAppointments,
       activeAdmissions,
+      todaysAdmissions,
+      todaysDischarges,
       availableBeds,
       occupiedBeds,
       pendingLabs,

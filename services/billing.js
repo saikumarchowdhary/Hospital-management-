@@ -142,22 +142,29 @@ export function processRefundTx(db, broker, { paymentId, amount, reason, actor }
   return db.transaction(() => {
     const pay = db.get('SELECT * FROM payments WHERE id = ?', [paymentId]);
     if (!pay) throw new AppError(404, 'Payment record not found.');
-    if (pay.status === 'Refunded') throw new AppError(409, 'Payment has already been refunded.');
+    if (String(pay.status || '').toLowerCase() === 'refunded') {
+      throw new AppError(409, 'Payment has already been refunded.');
+    }
+    if (String(pay.status || '').toLowerCase() !== 'paid') {
+      throw new AppError(400, 'Only paid bills/payments can be refunded.');
+    }
     const refAmount = Number(amount || pay.amount);
-    if (refAmount <= 0 || refAmount > pay.amount) throw new AppError(400, 'Invalid refund amount.');
+    if (!refAmount || refAmount <= 0 || refAmount > Number(pay.amount) + 0.01) {
+      throw new AppError(400, 'Invalid refund amount.');
+    }
 
-    const refundRef = `RFD-${Date.now()}`;
+    const refundRef = `RFD-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`;
     const info = db.run(
       `INSERT INTO refunds (refund_ref, payment_id, invoice_id, amount, reason, status, processed_by)
        VALUES (?, ?, ?, ?, ?, 'Refunded', ?)`,
       [refundRef, pay.id, pay.invoice_id, refAmount, reason, actor.id]
     );
 
-    db.run('UPDATE payments SET status = ? WHERE id = ?', ['Refunded', pay.id]);
+    db.run(`UPDATE payments SET status = 'refunded', late_payment_refund_needed = 0, updated_at = datetime('now') WHERE id = ?`, [pay.id]);
     const inv = db.get('SELECT * FROM invoices WHERE id = ?', [pay.invoice_id]);
     const newPaid = Math.max(0, Number((inv.paid_amount - refAmount).toFixed(2)));
     const newBal = Number((inv.total_amount - newPaid).toFixed(2));
-    db.run('UPDATE invoices SET paid_amount = ?, balance_due = ?, status = ? WHERE id = ?', [newPaid, newBal, 'Refunded', inv.id]);
+    db.run(`UPDATE invoices SET paid_amount = ?, balance_due = ?, status = 'Refunded', updated_at = datetime('now') WHERE id = ?`, [newPaid, newBal, inv.id]);
 
     db.run(
       `INSERT INTO financial_transactions (tx_ref, tx_type, reference_table, reference_id, amount, actor_id, notes)
