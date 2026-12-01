@@ -28,11 +28,13 @@ import {
   UserX,
 } from 'lucide-react';
 import { apiRequest, getAccessToken } from '../lib/api';
+import { DepartmentalCapacityPanel } from './DepartmentalCapacityPanel';
 
 export type HrSubTab =
   | 'overview'
   | 'employees'
   | 'departments'
+  | 'capacity_analysis'
   | 'attendance'
   | 'leaves'
   | 'shifts'
@@ -1024,6 +1026,7 @@ export const HrDashboardPanel: React.FC<Props> = ({ onNotify, refreshSignal, ini
           { id: 'overview', label: 'Overview', icon: Briefcase },
           { id: 'employees', label: `Staff (${employeesData.employees?.length || 0})`, icon: Users },
           { id: 'departments', label: `Departments (${departmentsList.length})`, icon: Building2 },
+          { id: 'capacity_analysis', label: 'Capacity & Staffing', icon: BarChart3 },
           { id: 'attendance', label: 'Attendance', icon: Clock },
           { id: 'leaves', label: `Leave (${leavesData.leaves?.filter((l) => l.status === 'Pending').length || 0})`, icon: CalendarDays },
           { id: 'shifts', label: `Shifts (${shiftsList.length})`, icon: Calendar },
