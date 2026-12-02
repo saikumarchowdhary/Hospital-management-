@@ -1,0 +1,1696 @@
+Update the Doctor Login Page to include a dropdown component that filters the grid of doctor cards by the 22 hospital departments, ensuring instant UI updates.
+
+Create a responsive grid component for the Doctor Login Page that displays doctor cards with name, specialization, department, and a copy-to-clipboard button for credentials.
+
+Create a responsive grid component for the Doctor Login Page that displays doctor cards with name, specialization, department, and a copy-to-clipboard button for credentials.
+
+MASTER PROMPT: REALISTIC HOSPITAL MANAGEMENT SYSTEM WITH FOUR ROLE-BASED LOGIN PORTALS
+
+Act as a Senior Full-Stack Developer, Hospital Management System Architect, UI/UX Designer, Database Engineer, and QA Tester.
+
+I already have an existing Hospital Management System (HMS) project with a frontend and Supabase database.
+
+Your task is to upgrade my existing project into a realistic, professional, fully functional Hospital Management System.
+
+IMPORTANT:
+
+- Do not unnecessarily rewrite or remove my existing code.
+- Do not break existing features, database tables, authentication, or integrations.
+- Inspect the complete existing project before making changes.
+- Reuse existing components, database tables, APIs, and authentication wherever possible.
+- Add only missing functionality.
+- Do not create fake buttons or non-functional dashboard elements.
+- Every important button, form, menu, and workflow must work.
+
+1. FOUR SEPARATE LOGIN PORTALS
+
+Create four clearly accessible login portals:
+
+1. Patient Login
+2. Doctor Login
+3. Hospital Staff Login
+4. Admin Login
+
+Each portal must have:
+
+- Professional login interface.
+- Email / Username field.
+- Password field.
+- Show/hide password icon.
+- Forgot password functionality.
+- Form validation.
+- Invalid credentials error message.
+- Loading indicator.
+- Secure authentication.
+- Logout functionality.
+- Role-based access control.
+- Redirect to the correct dashboard after successful login.
+
+IMPORTANT: A patient must never access the doctor, staff, or admin dashboard. Apply the same restriction to every other role.
+
+2. PATIENT DASHBOARD
+
+After patient login, display a complete patient dashboard.
+
+Patient dashboard modules:
+
+1. Dashboard Overview
+   
+   - Patient profile
+   - Upcoming appointments
+   - Previous appointments
+   - Medical history summary
+   - Pending bills
+   - Notifications
+
+2. My Profile
+   
+   - Personal details
+   - Contact information
+   - Emergency contact
+   - Blood group
+   - Edit profile
+
+3. Appointment Management
+   
+   - Book appointment
+   - Select department
+   - Select doctor
+   - Select available date and time
+   - View appointment status
+   - Reschedule appointment
+   - Cancel appointment
+
+4. Medical Records
+   
+   - Diagnosis history
+   - Prescriptions
+   - Laboratory reports
+   - Discharge summaries
+   - Medical documents
+
+5. Billing and Payments
+   
+   - View bills
+   - Payment history
+   - Outstanding balance
+   - Download invoices
+   - Payment status
+
+6. Prescriptions
+   
+   - View prescribed medicines
+   - Dosage
+   - Frequency
+   - Duration
+   - Prescribing doctor
+
+7. Notifications
+   
+   - Appointment reminders
+   - Prescription updates
+   - Laboratory report availability
+   - Payment reminders
+
+8. Feedback
+   
+   - Submit feedback
+   - Rate hospital services
+   - View submitted feedback
+
+3. DOCTOR DASHBOARD
+
+After doctor login, display a professional doctor workspace.
+
+Doctor dashboard modules:
+
+1. Dashboard Overview
+   
+   - Today's appointments
+   - Total patients
+   - Pending consultations
+   - Completed consultations
+   - Upcoming appointments
+
+2. Patient Management
+   
+   - View assigned patients
+   - Search patients
+   - View patient profiles
+   - View medical history
+   - View allergies
+   - View previous consultations
+
+3. Appointment Management
+   
+   - View daily appointments
+   - View weekly schedule
+   - Accept or reject appointment requests
+   - Reschedule appointments
+   - Mark appointments completed
+
+4. Consultation Management
+   
+   - Start consultation
+   - Record symptoms
+   - Add clinical notes
+   - Enter diagnosis
+   - Add treatment plan
+   - Save consultation
+
+5. Prescription Management
+   
+   - Create prescriptions
+   - Add medicines
+   - Enter dosage
+   - Enter frequency
+   - Enter duration
+   - Add instructions
+   - Save and publish prescriptions
+
+6. Laboratory Management
+   
+   - Request laboratory tests
+   - View test requests
+   - View laboratory results
+   - Review reports
+
+7. Medical Records
+   
+   - View patient history
+   - Upload relevant clinical documents
+   - View previous prescriptions
+   - Update consultation records
+
+8. Doctor Profile
+   
+   - Qualification
+   - Specialization
+   - Experience
+   - Availability
+   - Consultation schedule
+
+9. Notifications
+   
+   - New appointments
+   - Appointment changes
+   - Laboratory results
+   - Patient updates
+
+4. HOSPITAL STAFF DASHBOARD
+
+Hospital staff must have a separate login and dashboard.
+
+Support different staff designations with appropriate permissions, such as:
+
+- Receptionist
+- Nurse
+- Laboratory Technician
+- Pharmacist
+- Billing Staff
+- HR Staff
+- Department Staff
+
+Display modules based on the staff member's assigned role.
+
+A. Receptionist
+
+- Patient registration
+- Patient search
+- Appointment booking
+- Appointment scheduling
+- Check-in and check-out
+- Token management
+- Patient admission registration
+
+B. Nurse
+
+- Assigned patient list
+- Patient vitals
+- Blood pressure
+- Temperature
+- Pulse rate
+- Oxygen saturation
+- Nursing notes
+- Medication administration records
+- Patient monitoring
+
+C. Laboratory Technician
+
+- Laboratory test requests
+- Sample collection status
+- Test processing
+- Enter test results
+- Upload laboratory reports
+- Mark reports completed
+
+D. Pharmacist
+
+- Medicine inventory
+- Medicine stock
+- Prescription verification
+- Medicine dispensing
+- Low-stock alerts
+- Expiry tracking
+
+E. Billing Staff
+
+- Generate patient bills
+- Consultation charges
+- Laboratory charges
+- Pharmacy charges
+- Payment collection
+- Payment history
+- Invoice generation
+
+F. HR Staff
+
+- Employee records
+- Staff attendance
+- Leave management
+- Employee onboarding
+- Department-wise staff information
+
+Staff must only access the modules and patient information authorized for their designation.
+
+5. ADMIN DASHBOARD
+
+Create a complete hospital administration dashboard.
+
+Admin should have authorized access to the overall hospital management system.
+
+Admin modules:
+
+1. Dashboard Overview
+   
+   - Total patients
+   - Total doctors
+   - Total employees
+   - Total appointments
+   - Total departments
+   - Total revenue
+   - Pending bills
+   - Available beds
+   - Today's admissions
+   - Today's discharges
+
+2. User Management
+   
+   - Create patient accounts
+   - Create doctor accounts
+   - Create staff accounts
+   - Create admin accounts
+   - Edit user information
+   - Activate/deactivate accounts
+   - Reset passwords securely
+   - Assign roles and permissions
+
+3. Doctor Management
+   
+   - Add doctors
+   - Edit doctor profiles
+   - Assign departments
+   - Manage specializations
+   - Manage availability
+   - View doctor schedules
+
+4. Staff Management
+   
+   - Add employees
+   - Assign designations
+   - Assign departments
+   - Manage employee records
+   - Manage staff status
+
+5. Department Management
+   
+   - Add departments
+   - Edit departments
+   - Assign department heads
+   - View department information
+
+6. Appointment Management
+   
+   - View all appointments
+   - Search appointments
+   - Manage appointment status
+   - View doctor schedules
+
+7. Patient Management
+   
+   - View registered patients
+   - Search patients
+   - View admissions
+   - View discharge information
+
+8. Bed and Ward Management
+   
+   - Total beds
+   - Available beds
+   - Occupied beds
+   - Reserved beds
+   - Bed allocation
+   - Bed transfer
+   - Discharge updates
+
+9. Finance Management
+   
+   - Revenue overview
+   - Patient billing
+   - Payments
+   - Outstanding balances
+   - Refunds
+   - Financial reports
+
+10. Inventory Management
+
+- Medicine inventory
+- Medical equipment
+- Stock management
+- Supplier information
+- Expiry alerts
+
+11. Reports and Analytics
+
+- Patient reports
+- Appointment reports
+- Doctor performance
+- Department performance
+- Revenue reports
+- Bed occupancy reports
+- Export PDF/Excel
+
+12. Security and Settings
+
+- Role-based access control
+- Permission management
+- Login activity
+- Audit logs
+- System configuration
+- Backup and integration settings
+
+6. DATABASE AND SUPABASE INTEGRATION
+
+Use my existing Supabase project.
+
+Inspect existing tables and relationships before modifying the database.
+
+Ensure appropriate data relationships between:
+
+- Users
+- Patients
+- Doctors
+- Employees
+- Departments
+- Appointments
+- Medical Records
+- Prescriptions
+- Laboratory Orders
+- Bills
+- Payments
+- Admissions
+- Beds
+- Inventory
+- Notifications
+- Audit Logs
+
+Requirements:
+
+- Use Supabase Authentication.
+- Use secure role-based authorization.
+- Configure Row Level Security (RLS).
+- Create appropriate database relationships.
+- Validate user permissions on the backend.
+- Prevent unauthorized access to patient medical records.
+- Store all submitted information in Supabase.
+- Ensure dashboard data is fetched from the database.
+- Do not use hardcoded sample data as actual application data.
+
+Only add missing tables or columns when necessary. Preserve existing data.
+
+7. UI/UX DESIGN
+
+Create a realistic hospital application design.
+
+Design requirements:
+
+- Professional healthcare interface.
+- Modern hospital dashboard.
+- Clean sidebar navigation.
+- Top navigation bar.
+- Profile dropdown.
+- Notifications.
+- Dashboard statistics cards.
+- Search and filters.
+- Functional data tables.
+- Responsive layouts.
+- Mobile-friendly design.
+- Consistent typography and spacing.
+- Professional icons.
+- Appropriate healthcare color palette.
+
+Each role must have a different dashboard layout appropriate to its responsibilities.
+
+8. REALISTIC WORKFLOWS
+
+Implement and test these complete workflows:
+
+Workflow 1: Patient
+Register → Login → Book Appointment → View Appointment → Consult Doctor → Receive Prescription → View Lab Reports → Pay Bill.
+
+Workflow 2: Doctor
+Login → View Appointments → Open Patient Record → Record Consultation → Add Diagnosis → Create Prescription → Request Lab Test.
+
+Workflow 3: Hospital Staff
+Login → Access Assigned Module → Perform Staff Task → Save Changes → Update Status → Notify Relevant Users.
+
+Workflow 4: Admin
+Login → Create Users → Assign Roles → Manage Doctors and Staff → Manage Departments → Monitor Appointments → Manage Beds → View Financial Reports.
+
+Ensure that actions performed by one role are reflected in the relevant dashboards of other authorized roles.
+
+9. TESTING AND QUALITY ASSURANCE
+
+After implementation, test all four login portals separately.
+
+Test:
+
+- Valid login.
+- Invalid login.
+- Wrong-role login attempts.
+- Dashboard redirection.
+- Forgot password.
+- Logout.
+- Session persistence.
+- Page refresh after login.
+- Role-based permissions.
+- Database operations.
+- Create, read, update, and delete operations where appropriate.
+- Appointment workflow.
+- Prescription workflow.
+- Billing workflow.
+- Notifications.
+- Responsive mobile and desktop layouts.
+
+Fix all errors found during testing.
+
+10. FINAL REQUIREMENTS
+
+My final application must have:
+
+1. Four working login portals.
+2. Four separate role-based dashboards.
+3. All necessary functions visible after login.
+4. Functional buttons, forms, tables, and navigation.
+5. Real Supabase database integration.
+6. Secure authentication and permissions.
+7. Realistic hospital workflows.
+8. Responsive web application.
+9. No broken routes.
+10. No fake dashboard functionality.
+
+IMPORTANT DEVELOPMENT INSTRUCTIONS:
+
+First inspect my entire existing project.
+
+Then prepare a report showing:
+
+- Existing features.
+- Missing features.
+- Existing database tables.
+- Required database changes.
+- Existing working login portals.
+
+After that, implement the missing functionality without unnecessarily changing existing code.
+
+Work module by module. Do not stop after creating the UI. Connect every module to the database and test its functionality.
+
+At the end, provide a report of completed features, remaining limitations, database changes, and test results.
+
+The goal is a realistic, working, professional Hospital Management System, not just a dashboard design or Figma prototype.
+
+
+MASTER PROMPT – COMPLETE DEPARTMENT-WISE DOCTOR LOGIN & PATIENT APPOINTMENT BOOKING SYSTEM
+
+IMPORTANT: Do not rebuild the existing HMS from scratch. Do not delete existing code, database tables, authentication, or working modules. Inspect the existing project, identify the problems, and implement the following features without breaking existing functionality.
+
+1. Display ALL Department-Wise Doctors
+
+Currently, only one doctor is displayed in the Doctor Login section. Fix this.
+
+Create separate demo doctor accounts for EVERY hospital department.
+
+Departments and demo doctors:
+
+1. Cardiology – Dr. Arjun Kumar
+2. Neurology – Dr. Priya Sharma
+3. Neurosurgery – Dr. Rahul Reddy
+4. Orthopedics – Dr. Kiran Kumar
+5. Pediatrics – Dr. Ananya Rao
+6. Gynecology – Dr. Sneha Reddy
+7. General Medicine – Dr. Vikram Rao
+8. Dermatology – Dr. Meera Sharma
+9. ENT – Dr. Naveen Kumar
+10. Ophthalmology – Dr. Divya Reddy
+11. Urology – Dr. Sandeep Rao
+12. Nephrology – Dr. Kavya Sharma
+13. Gastroenterology – Dr. Manoj Kumar
+14. Oncology – Dr. Priya Reddy
+15. Psychiatry – Dr. Anil Kumar
+16. Pulmonology – Dr. Harish Rao
+17. Radiology – Dr. Swathi Reddy
+18. Anesthesiology – Dr. Ajay Kumar
+19. Emergency Medicine – Dr. Pavan Reddy
+20. General Surgery – Dr. Ramesh Kumar
+21. Dentistry – Dr. Nisha Rao
+22. Physiotherapy – Dr. Keerthi Sharma
+
+Create a separate working login account for every doctor.
+
+Each doctor must have:
+
+- Unique email address
+- Unique demo password
+- Doctor ID
+- Department
+- Specialization
+- Qualification
+- Experience
+- Profile picture
+- Consultation fee
+- Available appointment timings
+- Availability status
+
+Doctor Login Page
+
+Display all doctors instead of only one.
+
+Create:
+
+- Department filter
+- Doctor search
+- Doctor cards
+- Doctor name and specialization
+- Department name
+- Demo email
+- Demo password
+- Copy credentials option
+- Demo login button
+
+When a doctor selects their account, they should be able to log in to their own doctor dashboard.
+
+Do not make all doctors share one account.
+
+2. Patient – Find and Book Doctors
+
+After patient login, provide a Find a Doctor section.
+
+Patients should be able to:
+
+- View all hospital departments.
+- Select a department.
+- View all doctors in that department.
+- Search doctors by name or specialization.
+- View doctor profiles.
+- Check consultation fees.
+- View available dates.
+- View available time slots.
+- Select a doctor.
+- Book an appointment.
+- Receive booking confirmation.
+
+Display the following details after booking:
+
+- Patient name
+- Patient ID
+- Appointment ID
+- Doctor name
+- Doctor ID
+- Department
+- Appointment date
+- Appointment time
+- Consultation fee
+- Booking status
+- Booking date and time
+
+3. Appointment Booking – Multiple Bookings
+
+IMPORTANT: Remove any incorrect restriction that allows a patient to book only two appointments.
+
+Patients must be able to book appointments multiple times, including:
+
+- Multiple appointments with the same doctor at different times.
+- Appointments with different doctors.
+- Appointments in different departments.
+- Appointments on different dates.
+- Multiple appointments on the same day if the time slots are different and available.
+
+Example:
+
+Patient: Demo Patient
+
+Booking| Doctor| Department| Time
+1| Dr. Arjun Kumar| Cardiology| 9:00 AM
+2| Dr. Priya Sharma| Neurology| 11:00 AM
+3| Dr. Kiran Kumar| Orthopedics| 2:00 PM
+4| Dr. Meera Sharma| Dermatology| 4:00 PM
+
+All four appointments should be accepted if the slots are available.
+
+There must be NO arbitrary two-booking or three-booking limit.
+
+Appointment Validation
+
+Allow booking only when:
+
+- Doctor is available.
+- Selected time slot is available.
+- Doctor does not have another appointment in that slot.
+- Patient does not have a conflicting appointment at that time.
+- Selected date is valid.
+- Booking information is valid.
+
+If a patient selects an already-booked slot, show:
+
+"This appointment slot is already booked. Please select another available time."
+
+Do not show a generic error for valid third, fourth, fifth, or subsequent bookings.
+
+Use proper database constraints and transactions to prevent double booking.
+
+4. Patient Appointment History
+
+Create a complete My Appointments section in the patient dashboard.
+
+Display EVERY appointment booked by that patient.
+
+Include:
+
+- Appointment ID
+- Doctor name
+- Department
+- Specialization
+- Appointment date
+- Appointment time
+- Booking date
+- Appointment status
+- Payment status
+
+Provide filters:
+
+- All appointments
+- Upcoming
+- Completed
+- Cancelled
+- Pending
+
+Patients must be able to see how many appointments they have booked.
+
+Example:
+
+Total appointments: 5
+
+Upcoming: 3
+
+Completed: 1
+
+Cancelled: 1
+
+Do not overwrite previous appointments when a new appointment is booked.
+
+Every booking must be stored as a separate database record.
+
+5. Doctor Dashboard – Patient Booking Visibility
+
+When a doctor logs in, display all patients who have booked appointments with that particular doctor.
+
+Create a My Patients and Appointments section.
+
+Display:
+
+- Patient name
+- Patient ID
+- Appointment ID
+- Patient contact information according to permissions
+- Department
+- Appointment date
+- Appointment time
+- Booking status
+- Previous appointments with that doctor
+
+Add appointment filters:
+
+- Today
+- Tomorrow
+- Upcoming
+- Completed
+- Cancelled
+- All appointments
+
+When a patient books an appointment with Dr. Arjun Kumar, it must appear in Dr. Arjun Kumar's dashboard.
+
+It must NOT automatically appear in another doctor's dashboard unless that doctor is authorized to access the relevant patient information.
+
+Doctors must be able to see all their own appointment bookings, not just the first or latest booking.
+
+6. Admin Dashboard – Complete Hospital Booking Visibility
+
+The Hospital Admin must see ALL patient appointments across ALL departments and ALL doctors.
+
+Create an Appointment Management page.
+
+Display:
+
+- Appointment ID
+- Patient name
+- Patient ID
+- Doctor name
+- Doctor ID
+- Department
+- Appointment date
+- Appointment time
+- Booking status
+- Payment status
+
+Admin should be able to:
+
+- View all bookings.
+- Search by patient.
+- Search by doctor.
+- Filter by department.
+- Filter by date.
+- View appointment history.
+- Cancel appointments with a reason.
+- Reschedule appointments.
+- Monitor doctor availability.
+- View appointment statistics.
+
+Admin dashboard statistics:
+
+- Total appointments
+- Today's appointments
+- Upcoming appointments
+- Completed appointments
+- Cancelled appointments
+- Total registered patients
+- Total doctors
+
+7. Database Integration
+
+Inspect the existing database before making changes.
+
+Use existing tables wherever possible.
+
+Ensure the following relationships exist:
+
+- One department can have multiple doctors.
+- One doctor can have multiple appointments.
+- One patient can have multiple appointments.
+- Every appointment belongs to exactly one patient and one doctor.
+- Every appointment has its own unique appointment ID.
+
+Appointment table should contain:
+
+- appointment_id
+- patient_id
+- doctor_id
+- department_id
+- appointment_date
+- appointment_time
+- status
+- payment_status
+- consultation_fee
+- created_at
+- updated_at
+
+Add appropriate foreign keys and indexes.
+
+Do not use a single appointment field inside the patient record to store multiple bookings.
+
+Do not overwrite appointment history.
+
+Use database transactions and unique slot validation to prevent simultaneous double bookings.
+
+8. Login and Access Control
+
+- Patient sees patient demo credentials only.
+- Doctor sees all department-wise doctor demo credentials only on the doctor login page.
+- Admin sees admin demo credentials only.
+- HR sees HR demo credentials only.
+- Each doctor accesses only their own authorized doctor dashboard.
+- Patient information must be protected by backend authorization.
+- Demo accounts must be clearly marked as DEMO.
+- Never expose real patient information in demo accounts.
+
+9. Testing – Mandatory
+
+Run actual tests, not just UI checks.
+
+Test these scenarios:
+
+TEST 1: Display all 22 departments and their doctors on the doctor login page.
+
+TEST 2: Log in using each department's demo doctor account.
+
+TEST 3: Book the first appointment as a patient.
+
+TEST 4: Book the second appointment with another doctor at another time.
+
+TEST 5: Book the third appointment.
+
+TEST 6: Book the fourth and fifth appointments.
+
+TEST 7: Verify that all five appointments appear in the patient dashboard.
+
+TEST 8: Verify that each appointment appears in the correct doctor's dashboard.
+
+TEST 9: Verify that the admin can see all five appointments across departments.
+
+TEST 10: Attempt to book the same doctor's already-booked time slot and verify that the system rejects it with a clear message.
+
+TEST 11: Book another available time slot and verify that it succeeds.
+
+TEST 12: Refresh the application and verify that all booking records remain available.
+
+TEST 13: Verify that cancelled and completed appointments remain in appointment history.
+
+TEST 14: Verify that unauthorized doctors cannot access another doctor's restricted patient records.
+
+10. Final Deliverables
+
+After implementation, provide:
+
+1. List of all departments.
+2. All department-wise doctor demo login emails and passwords.
+3. Working patient demo login.
+4. Working admin demo login.
+5. Screenshots of the doctor login page showing all doctors.
+6. Patient appointment booking demonstration.
+7. Doctor dashboard showing booked patients.
+8. Admin dashboard showing all appointments.
+9. Database changes made.
+10. Testing report showing PASS or FAIL for every test.
+
+FINAL INSTRUCTION: The existing HMS must support unlimited valid appointment bookings, subject only to actual doctor and patient schedule conflicts and available slots. Do not impose a two-booking or three-booking restriction. Do not leave the system with only one doctor account. Implement and test the complete workflow end to end.
+
+MASTER PROMPT — COMPLETE HMS TESTING, BUG FIXING, SECURITY AUDIT AND PRODUCTION DEPLOYMENT
+
+1. Your role
+
+Act as a senior QA automation engineer, full-stack developer, DevOps engineer, database administrator, cybersecurity engineer and production deployment specialist.
+
+My project is a complete, web-based, multi-speciality Hospital Management System (HMS).
+
+Your responsibility is to inspect, test, debug, secure, optimize and deploy the entire application.
+
+I do not want a simple build check or a homepage preview.
+
+I need the complete application to work like real hospital management software.
+
+IMPORTANT:
+
+- This is a WEB APPLICATION ONLY.
+- Do not create an Android or mobile application.
+- Optimize for desktop and laptop browsers.
+- Preserve all existing working code.
+- Do not unnecessarily rewrite the project.
+- Do not remove existing features.
+- Do not use fake test results.
+- Do not claim deployment or testing succeeded without verification.
+
+2. Initial project inspection
+
+Before changing anything, inspect the entire project.
+
+Check:
+
+1. Frontend architecture.
+2. Backend architecture.
+3. API routes.
+4. Database schema.
+5. Authentication system.
+6. Role-based access control.
+7. Supabase configuration, if used.
+8. Storage configuration.
+9. Realtime functionality.
+10. External integrations.
+11. Environment variables.
+12. Existing tests.
+13. Build configuration.
+14. Deployment configuration.
+
+Create a complete project audit.
+
+Identify:
+
+- Working features.
+- Partially working features.
+- Missing features.
+- Broken functionality.
+- Database errors.
+- API errors.
+- Authentication errors.
+- Security weaknesses.
+- Performance problems.
+- Deployment blockers.
+
+Do not modify the application until you have understood its existing structure.
+
+3. Complete role-based authentication testing
+
+Test all login and registration pages.
+
+Roles:
+
+1. Patient.
+2. Doctor.
+3. Nursing Staff.
+4. Receptionist.
+5. Laboratory Technician.
+6. Radiology Technician.
+7. Pharmacist.
+8. Accountant.
+9. Ward Staff.
+10. OT Technician.
+11. Emergency Staff.
+12. Inventory Staff.
+13. Medical Records Staff.
+14. HR.
+15. Admin.
+16. Management / Director.
+
+Test:
+
+- Registration.
+- Login.
+- Logout.
+- Invalid credentials.
+- Password reset.
+- Email verification.
+- Account activation.
+- Account suspension.
+- Pending approval.
+- Approved users.
+- Rejected registrations.
+- Session expiry.
+- Session persistence.
+- Direct URL access.
+- Role-based redirection.
+
+Verify that every role reaches the correct dashboard.
+
+Verify that unauthorized users cannot access another role's portal.
+
+Never use hardcoded production credentials.
+
+Use dedicated test accounts and test data.
+
+4. Complete patient portal testing
+
+Test every patient feature:
+
+- Patient registration.
+- Patient login.
+- Patient profile.
+- Patient ID generation.
+- Doctor directory.
+- Department search.
+- Speciality search.
+- Doctor profile.
+- Appointment booking.
+- Appointment rescheduling.
+- Appointment cancellation.
+- Appointment history.
+- Physical consultations.
+- Voice consultations.
+- Video consultations.
+- Prescription viewing.
+- Laboratory reports.
+- Radiology reports.
+- Medical history.
+- Allergies.
+- Admission information.
+- Discharge summary.
+- Invoice viewing.
+- Payment history.
+- Notifications.
+- Feedback.
+
+Verify that patients can only access their own authorized records.
+
+5. Multi-speciality doctor testing
+
+Test doctors from different departments:
+
+- General Medicine.
+- Cardiology.
+- Neurology.
+- Neurosurgery.
+- Orthopaedics.
+- Paediatrics.
+- Gynaecology.
+- Obstetrics.
+- Dermatology.
+- ENT.
+- Ophthalmology.
+- Psychiatry.
+- Pulmonology.
+- Gastroenterology.
+- Nephrology.
+- Endocrinology.
+- Oncology.
+- Urology.
+- General Surgery.
+- Dental.
+- Physiotherapy.
+- Emergency Medicine.
+- Radiology.
+- Anaesthesiology.
+
+Verify:
+
+- Doctor registration.
+- Admin verification.
+- Department assignment.
+- Speciality assignment.
+- Doctor profile.
+- Consultation fees.
+- Branch assignment.
+- Availability configuration.
+- Schedule management.
+- Appointment slots.
+- Appointment conflicts.
+- Online consultation availability.
+- Doctor dashboard.
+- Patient appointment visibility.
+
+Test multiple doctors in the same department and multiple doctors across different departments.
+
+6. Voice and video consultation testing
+
+This is a critical feature.
+
+Test real voice and video calls using two separate browser sessions or devices.
+
+Voice testing
+
+- Patient books a voice consultation.
+- Doctor sees the booking.
+- Patient enters waiting room.
+- Doctor joins.
+- Patient and doctor can hear each other.
+- Mute/unmute works.
+- Call duration is displayed.
+- Call can be ended.
+- Disconnection is handled.
+- Reconnection works where supported.
+
+Video testing
+
+- Patient books video consultation.
+- Doctor joins the correct session.
+- Camera permission works.
+- Microphone permission works.
+- Patient video is visible.
+- Doctor video is visible.
+- Camera on/off works.
+- Microphone mute/unmute works.
+- Full-screen mode works.
+- End call works.
+- Unauthorized users cannot join.
+
+Test:
+
+- Camera permission denied.
+- Microphone permission denied.
+- Network interruption.
+- Doctor unavailable.
+- Patient disconnects.
+- Expired appointment.
+- Invalid call-room access.
+
+Verify signalling, WebRTC configuration and TURN server functionality where required.
+
+Do not mark telemedicine as completed if only the interface works.
+
+Do not enable call recording by default.
+
+7. Doctor portal testing
+
+Test:
+
+- Doctor dashboard.
+- Appointment management.
+- Patient queue.
+- Patient history.
+- Medical records.
+- Consultation notes.
+- Vitals.
+- Diagnosis.
+- Prescriptions.
+- Laboratory orders.
+- Radiology orders.
+- Follow-up.
+- Admission requests.
+- Physical consultation.
+- Voice consultation.
+- Video consultation.
+- Consultation completion.
+
+Verify that all changes are saved to the correct patient record.
+
+8. Nursing and hospital staff testing
+
+Nursing
+
+- Patient assignment.
+- Bed assignment.
+- Vitals.
+- Nursing assessment.
+- Medication administration.
+- Nursing notes.
+- Patient monitoring.
+- Shift handover.
+- Discharge preparation.
+
+Reception
+
+- Patient registration.
+- Appointment booking.
+- Token generation.
+- Patient check-in.
+- Queue management.
+
+Laboratory
+
+- Test order.
+- Sample collection.
+- Sample processing.
+- Result entry.
+- Authorized result validation.
+- Report generation.
+
+Radiology
+
+- Imaging order.
+- Scheduling.
+- Scan status.
+- Report upload.
+- Report release.
+
+Pharmacy
+
+- Prescription queue.
+- Medicine stock.
+- Batch numbers.
+- Expiry dates.
+- Dispensing.
+- Stock updates.
+- Low-stock alerts.
+
+Accountant
+
+- Invoice creation.
+- Payments.
+- Refunds.
+- Outstanding balances.
+- Reconciliation.
+- Reports.
+
+Other staff
+
+- Ward operations.
+- OT operations.
+- Emergency operations.
+- Inventory.
+- Medical records.
+
+Verify role-specific access for each staff category.
+
+9. HR testing
+
+Test:
+
+- Employee registration.
+- Employee directory.
+- Department assignment.
+- Job openings.
+- Candidate applications.
+- Interview scheduling.
+- Recruitment status.
+- Employee onboarding.
+- Employee documents.
+- Attendance.
+- Shifts.
+- Leave requests.
+- Leave approvals.
+- Payroll.
+- Payslip generation.
+- Performance records.
+- Employee exit.
+
+Verify that HR functions work independently from restricted clinical records.
+
+10. Admin and management testing
+
+Admin
+
+Test:
+
+- Dashboard statistics.
+- User management.
+- Doctor approval.
+- Staff approval.
+- Role assignment.
+- Department management.
+- Speciality management.
+- Branch management.
+- Doctor scheduling.
+- Patient management.
+- Hospital services.
+- OPD.
+- IPD.
+- Beds.
+- Wards.
+- OT.
+- Laboratory.
+- Pharmacy.
+- Finance.
+- HR.
+- Inventory.
+- Reports.
+- Notifications.
+- Audit logs.
+- System settings.
+
+Management
+
+Test:
+
+- Revenue analytics.
+- Expenditure reports.
+- Department performance.
+- Doctor performance.
+- Patient statistics.
+- Bed occupancy.
+- Appointment statistics.
+- HR analytics.
+- Branch comparisons.
+
+Verify that management permissions follow the assigned access policy.
+
+11. End-to-end integration testing
+
+Test the complete hospital workflows using connected records.
+
+OPD
+
+Patient registration → Appointment → Reception → Doctor → Consultation → Prescription → Laboratory/radiology → Billing → Payment → Follow-up.
+
+IPD
+
+Admission request → Approval → Bed allocation → Doctor assignment → Nursing → Treatment → Investigations → Billing → Discharge → Final payment → Discharge summary.
+
+Telemedicine
+
+Patient registration → Doctor selection → Appointment → Payment if applicable → Waiting room → Voice/video call → Consultation notes → Prescription → Follow-up.
+
+Laboratory
+
+Doctor order → Sample collection → Processing → Result entry → Authorized validation → Report release → Doctor review → Patient access.
+
+Pharmacy
+
+Prescription → Pharmacy queue → Stock check → Dispensing → Inventory update → Billing.
+
+HR
+
+Recruitment → Selection → Onboarding → Employee account → Attendance → Leave → Payroll → Payslip.
+
+Finance
+
+Service charge → Invoice → Payment → Ledger → Reconciliation → Report.
+
+Verify that each workflow updates all connected modules correctly.
+
+12. Database testing
+
+Inspect every database table and relationship.
+
+Check:
+
+- Primary keys.
+- Foreign keys.
+- Unique constraints.
+- Required fields.
+- Data types.
+- Indexes.
+- Timestamps.
+- Transactions.
+- Duplicate records.
+- Orphan records.
+- Invalid relationships.
+- Missing records.
+- Data consistency.
+
+Verify that:
+
+- Appointments link to the correct patient and doctor.
+- Consultations link to the correct appointment.
+- Prescriptions link to the correct consultation and patient.
+- Laboratory orders link to the correct patient and doctor.
+- Admissions link to correct beds and wards.
+- Payments link to the correct invoices.
+- HR records link to the correct employees.
+
+Test database migrations on a staging environment before production.
+
+Never run destructive schema changes directly against production without an approved backup and migration plan.
+
+13. API testing
+
+Test every API endpoint.
+
+Check:
+
+- Correct HTTP status codes.
+- Authentication.
+- Authorization.
+- Request validation.
+- Response structure.
+- Database operations.
+- Error responses.
+- Rate limiting where appropriate.
+- Unauthorized access.
+- Invalid input.
+- Duplicate requests.
+- Missing fields.
+
+Verify that sensitive operations are executed server-side.
+
+14. Security audit
+
+Perform a security review of:
+
+- Authentication.
+- Authorization.
+- Supabase RLS.
+- API permissions.
+- Password recovery.
+- Session handling.
+- File uploads.
+- Medical records.
+- Payment operations.
+- Telemedicine access.
+- Environment variables.
+- Secret management.
+- Audit logs.
+- Input validation.
+- Cross-site scripting.
+- SQL injection.
+- CSRF where applicable.
+- Dependency vulnerabilities.
+- Rate limiting.
+
+Verify that:
+
+- Supabase service-role keys are never exposed in frontend code.
+- Patient records are protected.
+- Staff permissions are restricted.
+- Admin access is protected.
+- Uploaded documents cannot be accessed by unauthorized users.
+- Telemedicine rooms cannot be accessed without authorization.
+
+Do not claim legal compliance without a proper compliance review.
+
+15. Frontend and UI testing
+
+Test every page in:
+
+- Chrome.
+- Microsoft Edge.
+- Firefox where supported.
+
+Verify:
+
+- Navigation.
+- Sidebar.
+- Dropdowns.
+- Buttons.
+- Forms.
+- Tables.
+- Pagination.
+- Search.
+- Filters.
+- Modals.
+- Notifications.
+- Charts.
+- File uploads.
+- Downloads.
+- Error states.
+- Loading states.
+- Empty states.
+- Desktop responsiveness.
+
+Check common desktop resolutions:
+
+- 1366 × 768.
+- 1440 × 900.
+- 1920 × 1080.
+
+Also check smaller browser widths for usability.
+
+Do not redesign existing pages unnecessarily.
+
+16. Performance testing
+
+Check:
+
+- Initial page load.
+- Dashboard loading.
+- Database query performance.
+- API response time.
+- Large data tables.
+- Search.
+- Image optimization.
+- File uploads.
+- Realtime updates.
+- Video-call connection performance.
+
+Optimize unnecessary database queries, repeated API calls, large assets and frontend rendering issues.
+
+Use pagination and appropriate indexes.
+
+Do not sacrifice correctness or security for performance.
+
+17. Automated testing
+
+Create or improve:
+
+- Unit tests.
+- Integration tests.
+- API tests.
+- Database tests.
+- Authentication tests.
+- Role permission tests.
+- End-to-end Playwright tests.
+
+Run the existing test suite.
+
+Create additional tests for missing critical workflows.
+
+Generate a clear test report showing:
+
+- Total tests.
+- Passed.
+- Failed.
+- Skipped.
+- Blocked.
+- Known issues.
+
+Never report skipped tests as passed.
+
+18. Bug fixing process
+
+For every identified bug:
+
+1. Record the bug.
+2. Identify its root cause.
+3. Identify affected modules.
+4. Fix the underlying issue.
+5. Run the relevant test.
+6. Run regression tests.
+7. Verify connected workflows.
+8. Update the bug report.
+
+Do not hide errors with hardcoded fallback values.
+
+Do not delete functionality to make tests pass.
+
+Preserve existing working features.
+
+19. Production environment configuration
+
+Prepare separate environments:
+
+- Development.
+- Staging.
+- Production.
+
+Use secure environment variables.
+
+Check:
+
+- Frontend production URL.
+- Backend API URL.
+- Supabase project URL.
+- Supabase publishable/anon key.
+- Database configuration.
+- Storage configuration.
+- Authentication redirect URLs.
+- CORS configuration.
+- Allowed domains.
+- Email provider.
+- Payment provider.
+- SMS provider.
+- WebRTC signalling.
+- STUN/TURN configuration.
+
+Do not expose private credentials in source code or browser bundles.
+
+Do not use development credentials in production.
+
+If a provider is not configured, clearly report it as pending.
+
+20. Production deployment
+
+Inspect the existing project and select a suitable hosting architecture.
+
+Possible hosting options:
+
+Frontend:
+
+- Vercel.
+- Netlify.
+- Another compatible static/web hosting provider.
+
+Backend:
+
+- Compatible managed backend hosting if the application requires a separate API server.
+
+Database and authentication:
+
+- Existing Supabase production project, if already configured.
+
+Deployment tasks:
+
+1. Prepare production environment variables.
+2. Run production build.
+3. Fix all build errors.
+4. Verify API connectivity.
+5. Verify database connectivity.
+6. Verify authentication redirect URLs.
+7. Verify CORS.
+8. Verify storage permissions.
+9. Verify database migrations.
+10. Configure domain.
+11. Configure HTTPS.
+12. Deploy frontend.
+13. Deploy backend where required.
+14. Verify live application.
+15. Test live login.
+16. Test live registration.
+17. Test patient appointment booking.
+18. Test doctor dashboard.
+19. Test admin access.
+20. Test voice/video calling.
+21. Verify production logs.
+
+Never expose production secrets in public repositories.
+
+Never run unreviewed migrations on production.
+
+Create and verify backups before production changes.
+
+21. Production monitoring and recovery
+
+Configure or document:
+
+- Application error monitoring.
+- Backend logs.
+- Database monitoring.
+- Authentication monitoring.
+- Failed login alerts.
+- API error tracking.
+- Backup schedule.
+- Recovery procedures.
+- Service availability checks.
+- Dependency update process.
+
+Do not claim monitoring or automatic backups are enabled unless actually configured and verified.
+
+22. Final delivery report
+
+After deployment, provide a detailed report containing:
+
+A. Project status
+
+- Frontend status.
+- Backend status.
+- Database status.
+- Authentication status.
+- API status.
+- Security status.
+- Deployment status.
+
+B. Testing report
+
+- Total test cases.
+- Passed tests.
+- Failed tests.
+- Skipped tests.
+- Blocked tests.
+- Fixed bugs.
+- Remaining bugs.
+
+C. Role verification
+
+Show the test status for every role.
+
+D. Workflow verification
+
+Show the test status for OPD, IPD, emergency, telemedicine, laboratory, pharmacy, finance and HR.
+
+E. Deployment information
+
+- Hosting provider.
+- Live website URL.
+- Backend URL if applicable.
+- Database connection status.
+- HTTPS status.
+- Domain status.
+- Production environment status.
+
+F. Remaining work
+
+Clearly list every feature that needs external credentials, configuration or further implementation.
+
+23. Final instruction
+
+Your goal is to deliver a secure, reliable and fully tested web-based multi-speciality Hospital Management System.
+
+Do not stop at building successfully.
+
+Do not stop at opening the homepage.
+
+Do not stop at successful login.
+
+Test the complete application with realistic records, different roles, connected workflows, actual database operations and real voice/video calls.
+
+Fix every critical and high-priority issue that can be resolved within the existing project.
+
+Do not claim that the system is bug-free or production-ready without evidence.
+
+Start with a complete project audit, then test, fix, secure, deploy and verify the live application.
+
+Preserve all existing working features throughout the process.
